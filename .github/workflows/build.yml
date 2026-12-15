@@ -60,7 +60,8 @@ jobs:
           mkdir -p upstream
           gh release download "v$upstream_version" --repo yury-sch/FsCopilot --pattern '*.zip' --dir upstream \
             || gh release download "$upstream_version" --repo yury-sch/FsCopilot --pattern '*.zip' --dir upstream
-          for z in upstream/*.zip; do unzip -q -o "$z" -d upstream/extracted; done
+          # windows-latest no longer ships unzip with Git Bash; 7z is preinstalled (the release step uses it too)
+          for z in upstream/*.zip; do 7z x -y -o"upstream/extracted" "$z" > /dev/null; done
           bridge=$(find upstream/extracted -type d -name fscopilot-bridge | head -n 1)
           if [ -z "$bridge" ]; then
             echo "::error::Bridge package not found in upstream release v$upstream_version"
