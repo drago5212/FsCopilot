@@ -18,6 +18,12 @@ public sealed class ScreenSync : IDisposable
     private readonly Dictionary<string, string> _local = new(StringComparer.OrdinalIgnoreCase);
     private readonly BehaviorSubject<IReadOnlyDictionary<string, string>> _gestures =
         new(new Dictionary<string, string>());
+    private readonly Subject<IReadOnlyDictionary<string, string>> _gestureCandidates = new();
+
+    // The displays report one at a time, and one created earlier that reports late renumbers its
+    // whole family (DU_A380#7 moves to another display). Every renumbering re-keys the panels, so
+    // the glass map is handed out only once discovery has been quiet for a moment.
+    private static readonly TimeSpan GestureSettle = TimeSpan.FromSeconds(2);
 
     private Screens _config = Screens.Empty;
     private string _published = string.Empty;
@@ -26,6 +32,8 @@ public sealed class ScreenSync : IDisposable
     public ScreenSync(SimClient sim)
     {
         _sim = sim;
+
+        _d.Add(_gestureCandidates.Throttle(GestureSettle).Subscribe(CommitGestures));
 
         _d.Add(sim.Aircraft
             .DistinctUntilChanged()
@@ -168,6 +176,7 @@ public sealed class ScreenSync : IDisposable
     public void Dispose()
     {
         _d.Dispose();
+        _gestureCandidates.Dispose();
         _gestures.Dispose();
     }
 
@@ -214,6 +223,11 @@ public sealed class ScreenSync : IDisposable
             map[address] = key;
         }
 
+        _gestureCandidates.OnNext(map);
+    }
+
+    private void CommitGestures(IReadOnlyDictionary<string, string> map)
+    {
         var current = _gestures.Value;
         if (current.Count == map.Count && map.All(kv => current.TryGetValue(kv.Key, out var v) && v == kv.Value))
             return;

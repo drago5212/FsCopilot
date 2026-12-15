@@ -194,7 +194,11 @@ class Hook {
             } else if (msg.t === 'state') {
                 if (this._pointerOwner && window.fscPointer) window.fscPointer.updateState(msg.sync, msg.role);
             } else if (msg.t === 'pointer') {
-                if (this._pointerOwner && window.fscPointer && msg.msg) window.fscPointer.replay(msg.msg);
+                // A renamed glass panel keeps its earlier hellos on the channel, so the app may still
+                // route another display's gesture here. Only the current key gets replayed.
+                if (!this._pointerOwner || !window.fscPointer || !msg.msg) return;
+                if (msg.msg.key && msg.msg.key !== window.fscPointer.key) return;
+                window.fscPointer.replay(msg.msg);
             }
         });
         channel.addEventListener('close', (info) => {
