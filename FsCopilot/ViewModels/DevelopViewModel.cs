@@ -99,6 +99,8 @@ public class DevelopViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> ScreenClickCommand { get; }
     public ReactiveCommand<Unit, Unit> ScreenPeerMoveCommand { get; }
     public ReactiveCommand<Unit, Unit> ScreenPeerClickCommand { get; }
+    public ReactiveCommand<Unit, Unit> ScreenPeerPressCommand { get; }
+    public ReactiveCommand<Unit, Unit> ScreenPeerDragCommand { get; }
 
     public string Search
     {
@@ -130,7 +132,7 @@ public class DevelopViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _foundNode, value);
     }
 
-    public DevelopViewModel(SimClient sim)
+    public DevelopViewModel(SimClient sim, PanelServer panels)
     {
         var latestTree = new SerialDisposable().DisposeWith(_d);
         var sw = Stopwatch.StartNew();
@@ -262,7 +264,46 @@ public class DevelopViewModel : ReactiveObject, IDisposable
 
         // Same as the Coordinator in normal mode: resolves screens.yaml against the displays reported
         // by the bridge and pushes the shared list back, so the bridge reports mouse moves.
-        new ScreenSync(sim).DisposeWith(_d);
+        var screenSync = new ScreenSync(sim).DisposeWith(_d);
+
+        // Gesture path (screens.yaml "gestures: true"), testable without a peer: the glass panels get
+        // their keys like in a session, the link is reported live so nothing is locked, and the two
+        // buttons below hand the panel a gesture as if it had come from the other pilot.
+        IReadOnlyDictionary<string, string> gestureKeys = new Dictionary<string, string>();
+        screenSync.Gestures
+            .Subscribe(map =>
+            {
+                gestureKeys = map;
+                panels.Configure(map.Values.ToArray(), map);
+                panels.SetSync(SyncState.Live, true);
+            })
+            .DisposeWith(_d);
+
+        string? GestureKey()
+        {
+            if (SelectedScreen is { } screen && gestureKeys.TryGetValue(screen, out var key)) return key;
+            Log.Warning("[Develop] {Screen} is not on the gesture path (screens.yaml gestures: true, and Info first)",
+                SelectedScreen ?? "(no screen)");
+            return null;
+        }
+
+        ScreenPeerPressCommand = ReactiveCommand.Create(() =>
+        {
+            if (GestureKey() is not { } key) return;
+            float x = (float)Point(ScreenX), y = (float)Point(ScreenY);
+            panels.Send(new PointerEvent(key, 0, 0, 0, PointerKind.Press, 0, 80, 0, x, y, x, y, PointerEvent.NoPath));
+        });
+
+        // a short sideways drag from x/y: 15% of the display over ~600ms, the way a pan on the OANS would go
+        ScreenPeerDragCommand = ReactiveCommand.Create(() =>
+        {
+            if (GestureKey() is not { } key) return;
+            float x = (float)Point(ScreenX), y = (float)Point(ScreenY);
+            var path = new List<PointerEvent.Point> { new(0, x, y) };
+            for (var i = 1; i <= 12; i++) path.Add(new(50, x + 0.15f * i / 12, y));
+            var last = path[^1];
+            panels.Send(new PointerEvent(key, 0, 0, 0, PointerKind.Drag, 0, 0, 0, x, y, last.X, last.Y, path.ToArray()));
+        });
 
         sim.Screens
             .ObserveOn(RxApp.MainThreadScheduler)

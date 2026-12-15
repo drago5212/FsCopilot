@@ -10,9 +10,16 @@
  * Coherent GT is Chrome 49: MouseEvent only, no optional chaining, no ??, no class fields.
  */
 class Pointer {
-    constructor(instrument, key) {
+    /**
+     * @param {HTMLElement} instrument
+     * @param {string} key
+     * @param {{hoverFirst?: boolean}} [options] hoverFirst: move the cursor onto the point before
+     *        pressing. Glass (Wasm) displays only take a press where their cursor already is.
+     */
+    constructor(instrument, key, options) {
         this._instrument = instrument;
         this.key = key;
+        this._hoverFirst = !!(options && options.hoverFirst);
         this._listeners = [];
         this._captureFns = [];
         // echo: our own replayed events seen by capture, two per replayed press.
@@ -447,6 +454,7 @@ class Pointer {
         const target = this._overlay.hitTest(x, y);
         if (!target) { this._stats.missed++; return -1; }
 
+        if (this._hoverFirst) this._fire(target, 'mousemove', x, y, 0, msg.button);
         this._fire(target, 'mousedown', x, y, 1, msg.button);
 
         const finish = () => {
@@ -480,6 +488,7 @@ class Pointer {
         const start = this._overlay.hitTest(first.x, first.y);
         if (!start) { this._stats.missed++; return -1; }
 
+        if (this._hoverFirst) this._fire(start, 'mousemove', first.x, first.y, 0, msg.button);
         this._fire(start, 'mousedown', first.x, first.y, 1, msg.button);
 
         // Scheduled from the gesture start rather than chained, so timer delays don't add up.

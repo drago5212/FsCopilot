@@ -16,6 +16,8 @@ public sealed class ScreenSync : IDisposable
     private readonly HashSet<string> _addresses = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _portable = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _local = new(StringComparer.OrdinalIgnoreCase);
+    private readonly BehaviorSubject<IReadOnlyDictionary<string, string>> _gestures =
+        new(new Dictionary<string, string>());
 
     private Screens _config = Screens.Empty;
     private string _published = string.Empty;
@@ -35,6 +37,7 @@ public sealed class ScreenSync : IDisposable
                 _published = string.Empty;
                 _retries = 20;
                 ShareClicks = _config.ShareClicks;
+                PublishGestures(Array.Empty<string>());
 
                 if (_config.Items.Count == 0)
                 {
@@ -42,8 +45,10 @@ public sealed class ScreenSync : IDisposable
                     return;
                 }
 
-                Log.Information("[Screens] {Aircraft}: {Count} shared display(s), clicks {Mode}",
-                    aircraft, _config.Items.Count, ShareClicks ? "shared" : "left to the simulator");
+                Log.Information("[Screens] {Aircraft}: {Count} shared display(s), {Mode}",
+                    aircraft, _config.Items.Count,
+                    _config.Gestures ? "presses and drags replayed as gestures"
+                        : ShareClicks ? "clicks shared" : "clicks left to the simulator");
                 Publish();
             }));
 
@@ -83,6 +88,14 @@ public sealed class ScreenSync : IDisposable
 
     /// <summary>True when the given screen address belongs to one of the shared displays.</summary>
     public bool IsShared(string? instrument) => instrument is not null && _addresses.Contains(instrument);
+
+    /// <summary>
+    /// Shared glass displays that go through the gesture (pointer) path, as local address -> portable
+    /// key, e.g. "VCockpit36:WasmInstrument:DU_A380" -> "DU_A380#7". Empty unless screens.yaml sets
+    /// "gestures: true" for the aircraft. The portable key is the same on both machines, so the panels
+    /// hello with it and gestures are routed by it.
+    /// </summary>
+    public IObservable<IReadOnlyDictionary<string, string>> Gestures => _gestures;
 
     /// <summary>
     /// Decides whether an interaction of the simulator has to travel to the other pilot:
@@ -152,7 +165,11 @@ public sealed class ScreenSync : IDisposable
         return interact.Instrument.Contains('#') ? null : interact;
     }
 
-    public void Dispose() => _d.Dispose();
+    public void Dispose()
+    {
+        _d.Dispose();
+        _gestures.Dispose();
+    }
 
     private void Publish()
     {
@@ -183,6 +200,27 @@ public sealed class ScreenSync : IDisposable
         }
 
         if (resolution.Addresses.Length > 0) _sim.SendScreens(resolution.Addresses, ShareClicks);
+
+        PublishGestures(_config.Gestures ? resolution.Addresses : Array.Empty<string>());
+    }
+
+    private void PublishGestures(IEnumerable<string> addresses)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var address in addresses)
+        {
+            // only glass displays: an html instrument already has its own key and can go in "pointer:"
+            if (!IsGlassDisplay(address) || !_portable.TryGetValue(address, out var key)) continue;
+            map[address] = key;
+        }
+
+        var current = _gestures.Value;
+        if (current.Count == map.Count && map.All(kv => current.TryGetValue(kv.Key, out var v) && v == kv.Value))
+            return;
+
+        foreach (var (address, key) in map)
+            Log.Information("[Screens] {Address} replays gestures as {Key}", address, key);
+        _gestures.OnNext(map);
     }
 
     /// <summary>Builds the local address &lt;-&gt; portable key translation tables.</summary>

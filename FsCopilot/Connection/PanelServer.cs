@@ -30,6 +30,7 @@ public sealed class PanelServer : IDisposable
     private int _undelivered;
 
     private volatile string[] _pointerKeys = [];
+    private volatile IReadOnlyDictionary<string, string> _glass = new Dictionary<string, string>();
     private volatile string _syncState = SyncState.None;
     private volatile bool _isMaster = true;
     private volatile bool _closing;
@@ -74,9 +75,13 @@ public sealed class PanelServer : IDisposable
         _d.Add(Observable.Interval(StateRenewal).Subscribe(_ => Broadcast(StateJson())));
     }
 
-    public void Configure(IReadOnlyCollection<string> pointerKeys)
+    /// <param name="pointerKeys">keys of the panels that capture and replay gestures</param>
+    /// <param name="glass">glass display address -> the key it has to hello with (screens.yaml
+    /// "gestures: true"); a glass panel has no unique key of its own</param>
+    public void Configure(IReadOnlyCollection<string> pointerKeys, IReadOnlyDictionary<string, string>? glass = null)
     {
         _pointerKeys = pointerKeys.ToArray();
+        _glass = glass ?? new Dictionary<string, string>();
         Broadcast(ConfigJson());
         // A panel entering pointer mode stays locked until it hears a state.
         Broadcast(StateJson());
@@ -376,6 +381,9 @@ public sealed class PanelServer : IDisposable
         w.WriteStartArray("pointer");
         foreach (var key in _pointerKeys) w.WriteStringValue(key);
         w.WriteEndArray();
+        w.WriteStartObject("glass");
+        foreach (var (address, key) in _glass) w.WriteString(address, key);
+        w.WriteEndObject();
     });
 
     private string StateJson() => Json(w =>

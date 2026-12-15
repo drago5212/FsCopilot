@@ -170,6 +170,8 @@ class Hook {
         if (!window.fscChannel) window.fscChannel = new Channel();
         const channel = window.fscChannel;
         this.key = Channel.keyFor(instrument);
+        this._ownKey = this.key;
+        this._gauge = gauge;
         this._announce(instrument, channel);
 
         this._pointerMode = false;
@@ -177,6 +179,17 @@ class Hook {
         channel.addEventListener('message', (msg) => {
             if (!msg) return;
             if (msg.t === 'config') {
+                // Glass displays all share one key ("WasmInstrument|...wasm_gauge=DU_A380"), so the app
+                // hands each shared one the portable key it goes by on both machines ("DU_A380#7").
+                // Re-announced under that name, the gestures for this display get routed here only.
+                const glassKey = gauge && msg.glass ? msg.glass[screen] : null;
+                const wantKey = glassKey || this._ownKey;
+                if (wantKey !== this.key) {
+                    if (this._pointerMode) this._configure([], instrument, channel);
+                    this.key = wantKey;
+                    console.log('[FsCopilot] [Hook] ' + screen + ' goes by ' + this.key);
+                    this._announce(instrument, channel);
+                }
                 this._configure(msg.pointer || [], instrument, channel);
             } else if (msg.t === 'state') {
                 if (this._pointerOwner && window.fscPointer) window.fscPointer.updateState(msg.sync, msg.role);
@@ -217,7 +230,9 @@ class Hook {
         const pointer = new RemotePointer(instrument);
 
         events.addEventListener('emit', ev => {
-            if (this._pointerMode) return;
+            // In pointer mode presses travel as gestures. The live cursor of a shared display still
+            // goes out (capturePointer is only set for those), so the other pilot sees where we point.
+            if (this._pointerMode && ev.type !== 'mousemove') return;
             bus.send({
                 type: 'interact',
                 instrument: screen,
@@ -285,8 +300,9 @@ class Hook {
             }
 
             if (msg.type === 'interact') {
-                // An instrument opted in to pointer sync is off the element-name path both ways.
-                if (this._pointerMode) return;
+                // An instrument opted in to pointer sync is off the element-name path both ways,
+                // except for the other pilot's cursor.
+                if (this._pointerMode && msg.event !== 'mousemove') return;
                 if (!matches(msg.instrument)) return;
 
                 // Glass displays (a Wasm gauge) never accept a replayed click: the simulator
@@ -390,7 +406,8 @@ class Hook {
                 return;
             }
             if (!window.fscPointer) {
-                window.fscPointer = new Pointer(instrument, this.key);
+                // glass displays only hit-test a press that the cursor is already over
+                window.fscPointer = new Pointer(instrument, this.key, {hoverFirst: !!this._gauge});
                 window.fscPointer.onCapture((m) => channel.send({t: 'pointer', msg: m}));
                 this._pointerOwner = true;
             }

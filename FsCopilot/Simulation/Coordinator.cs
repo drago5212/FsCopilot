@@ -25,6 +25,10 @@ public class Coordinator : IDisposable
     private readonly ScreenSync _screens;
     private HashSet<string> _ignore = [];
     private volatile PointerFilter _pointer = PointerFilter.Empty;
+    // pointer: entries of the loaded profile, and the glass displays screens.yaml sends down the same
+    // gesture path (local address -> portable key). Both feed _pointer and the panel config.
+    private string[] _profilePointer = [];
+    private IReadOnlyDictionary<string, string> _glassGestures = new Dictionary<string, string>();
 
     private readonly ulong _sessionId;
     private int _pointerSeq;
@@ -92,11 +96,19 @@ public class Coordinator : IDisposable
         // panel names are not stable) and pushes the result back to the bridge.
         _screens = new ScreenSync(sim);
         _d.Add(_screens);
+        _d.Add(_screens.Gestures.Subscribe(map =>
+        {
+            _glassGestures = map;
+            ApplyPointer();
+        }));
 
         _d.Add(_sim.Interactions
             .Where(i => !Listed(_ignore, i.Instrument))
-            // Pointer-synced instruments are left out, or one press would actuate twice.
-            .Where(i => !Listed(_pointer.Instruments, i.Instrument))
+            // Pointer-synced instruments are left out, or one press would actuate twice. Their cursor
+            // moves still go, so a shared glass display keeps the other pilot's live pointer. A glass
+            // display reports its local address, not the portable key it is listed under.
+            .Where(i => i.Event == "mousemove" ||
+                        !Listed(_pointer.Instruments, i.Instrument) && !_glassGestures.ContainsKey(i.Instrument))
             // Pointer moves are only shared for the configured screens and sampled to 20 fps, so a
             // moving mouse cannot flood the link. Clicks of those screens are shared only when the
             // configuration asks for it (by default the simulator generates them), other events keep
@@ -110,7 +122,8 @@ public class Coordinator : IDisposable
                     .Sample(TimeSpan.FromMilliseconds(50))))
             .Subscribe(interact => _net.SendAll(_screens.ToPeer(interact) with { From = _clientName }, unreliable: interact.Event == "mousemove")));
         _d.Add(_net.Stream<Interact>()
-            .Where(i => !Listed(_ignore, i.Instrument) && !Listed(_pointer.Instruments, i.Instrument))
+            .Where(i => !Listed(_ignore, i.Instrument) &&
+                        (i.Event == "mousemove" || !Listed(_pointer.Instruments, i.Instrument)))
             .Subscribe(update =>
             {
                 var local = _screens.FromPeer(update);
@@ -229,8 +242,22 @@ public class Coordinator : IDisposable
         _cSubs = new();
         foreach (var def in definitions) AddLink(def);
         foreach (var i in definitions.Ignore) _ignore.Add(i);
-        _pointer = new PointerFilter(definitions.Pointer);
-        _panels.Configure(definitions.Pointer);
+        _profilePointer = definitions.Pointer;
+        ApplyPointer();
+    }
+
+    /// <summary>
+    /// Glass displays have no key of their own (every DU of the iniBuilds A380 is
+    /// "WasmInstrument|wasm_module=...&amp;wasm_gauge=DU_A380"), so they join the gesture path under
+    /// their portable screens.yaml key ("DU_A380#7"). The panels learn it from the glass map and hello
+    /// with it; both pilots compute the same key, so a gesture lands on the same display.
+    /// </summary>
+    private void ApplyPointer()
+    {
+        var glass = _glassGestures;
+        var keys = _profilePointer.Concat(glass.Values).Distinct().ToArray();
+        _pointer = new PointerFilter(keys);
+        _panels.Configure(keys, glass);
     }
 
     public void EndSync()

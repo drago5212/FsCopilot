@@ -24,13 +24,14 @@ public class Screens
 
     private readonly List<Screen> _items;
 
-    private Screens(List<Screen> items, bool shareClicks)
+    private Screens(List<Screen> items, bool shareClicks, bool gestures)
     {
         _items = items;
         ShareClicks = shareClicks;
+        Gestures = gestures;
     }
 
-    public static readonly Screens Empty = new([], false);
+    public static readonly Screens Empty = new([], false, false);
 
     public IReadOnlyList<Screen> Items => _items;
 
@@ -40,6 +41,14 @@ public class Screens
     /// click from it on the receiving side (see "clicks" in screens.yaml).
     /// </summary>
     public bool ShareClicks { get; }
+
+    /// <summary>
+    /// True when presses and drags on the shared displays travel as whole gestures (the pointer
+    /// path, recorded on one side and replayed in full on the other) instead of live mouse events.
+    /// Lag then only delays a gesture, it can no longer split a drag or lose a release
+    /// (see "gestures" in screens.yaml). The remote cursor still moves live.
+    /// </summary>
+    public bool Gestures { get; }
 
     /// <summary>
     /// Numbers the screens reported by the bridge inside their display family (same gauge, e.g. all
@@ -155,7 +164,7 @@ public class Screens
                     s.Order))
                 .ToList();
 
-            return items.Count == 0 ? Empty : new Screens(items, entry.Clicks ?? false);
+            return items.Count == 0 ? Empty : new Screens(items, entry.Clicks ?? false, entry.Gestures ?? false);
         }
         catch (Exception e)
         {
@@ -225,6 +234,14 @@ public class ScreensConfig
     /// </summary>
     [YamlMember(Alias = "clicks")]
     public bool? Clicks { get; set; }
+
+    /// <summary>
+    /// Replay presses and drags of the configured displays as whole gestures (record, send once,
+    /// replay at the pilot's pace, acknowledged and resent) - the same path as "pointer:" in an
+    /// aircraft profile. When on, "clicks" no longer matters for these displays.
+    /// </summary>
+    [YamlMember(Alias = "gestures")]
+    public bool? Gestures { get; set; }
 
     [YamlMember(Alias = "screens")]
     public ScreenConfig[]? Screens { get; set; }

@@ -1,6 +1,18 @@
 # Original author: https://discord.com/channels/1454265644416765974/1479255104396988446/1523350184560693463
-# Updated: 2026-07-05 15:29:51
+# Updated: 2026-12-07 16:00:00
+# drago5212 - added pointer screens + fixed door 4R, hyd disc 2-4, com3 stby, stray spoiler set on R KCCU CCD
+# 2026-12-07 - standby freqs now sync via the FBW_RMP_*_STANDBY vars
 
+# shared screens - replays clicks/drags by position (oct fork pointer feature)
+pointer:
+  - A380X_MFD
+  - A380X_ND_1
+  - A380X_ND_2
+  - A380X_SDv2
+  - SD
+  - EFB
+  - A380X_OIT_1
+  - A380X_OIT_2
 shared:
   # DOORS
   - get: L:ANIM_DOOR_M1L_DISARMED
@@ -26,7 +38,7 @@ shared:
     set: 7 (>K:TOGGLE_AIRCRAFT_EXIT)
   - get: L:ANIM_DOOR_M4R_DISARMED
   - get: A:INTERACTIVE POINT GOAL:7, Percent
-    set: 7 (>K:TOGGLE_AIRCRAFT_EXIT)
+    set: 8 (>K:TOGGLE_AIRCRAFT_EXIT)
   - get: L:ANIM_DOOR_M5L_DISARMED
   - get: A:INTERACTIVE POINT GOAL:8, Percent
     set: 9 (>K:TOGGLE_AIRCRAFT_EXIT)
@@ -97,12 +109,20 @@ shared:
     set: (>K:COM2_RADIO_SET_HZ)
   - get: A:COM ACTIVE FREQUENCY:3, Hz
     set: (>K:COM3_RADIO_SET_HZ)
-  - get: A:COM STANDBY FREQUENCY:1, Hz # doesn't work
-    set: (>K:COM_STBY_RADIO_SET_HZ)
-  - get: A:COM STANDBY FREQUENCY:2, Hz # doesn't work
-    set: (>K:COM2_STBY_RADIO_SET_HZ)
-  - get: A:COM STANDBY FREQUENCY:3, Hz # doesn't work
-    set: (>K:COM2_STBY_RADIO_SET_HZ)
+  # stby freqs live in fbw's own rmp vars, the rmp re-reads these every frame
+  # (the old A:COM STANDBY lines below never worked so theyre commented out)
+  - get: L:FBW_RMP_FREQUENCY_STANDBY_1
+  - get: L:FBW_RMP_FREQUENCY_STANDBY_2
+  - get: L:FBW_RMP_FREQUENCY_STANDBY_3
+  - get: L:FBW_RMP_MODE_STANDBY_1
+  - get: L:FBW_RMP_MODE_STANDBY_2
+  - get: L:FBW_RMP_MODE_STANDBY_3
+#  - get: A:COM STANDBY FREQUENCY:1, Hz # doesn't work
+#    set: (>K:COM_STBY_RADIO_SET_HZ)
+#  - get: A:COM STANDBY FREQUENCY:2, Hz # doesn't work
+#    set: (>K:COM2_STBY_RADIO_SET_HZ)
+#  - get: A:COM STANDBY FREQUENCY:3, Hz # doesn't work
+#    set: (>K:COM3_STBY_RADIO_SET_HZ)
   - get: A:TRANSPONDER CODE:1, BCO16 # XPDR Code
     set: (>K:XPNDR_SET)
   - get: A:TRANSPONDER IDENT:1, Bool # Ident
@@ -421,9 +441,9 @@ shared:
   - get: L:A32NX_OVHD_HYD_ENG_3B_PUMP_PB_IS_AUTO # HYD 3 B PUMP AUTO
   - get: L:A32NX_OVHD_HYD_ENG_4B_PUMP_PB_IS_AUTO # HYD 4 B PUMP AUTO
   - get: L:A32NX_OVHD_HYD_ENG_1AB_PUMP_DISC_PB_IS_AUTO # HYD 1 PUMP DISC LOCK
-  - get: L:A32NX_OVHD_HYD_ENG_1AB_PUMP_DISC_PB_IS_AUTO # HYD 2 PUMP DISC LOCK
-  - get: L:A32NX_OVHD_HYD_ENG_1AB_PUMP_DISC_PB_IS_AUTO # HYD 3 PUMP DISC LOCK
-  - get: L:A32NX_OVHD_HYD_ENG_1AB_PUMP_DISC_PB_IS_AUTO # HYD 4 PUMP DISC LOCK
+  - get: L:A32NX_OVHD_HYD_ENG_2AB_PUMP_DISC_PB_IS_AUTO # HYD 2 PUMP DISC LOCK
+  - get: L:A32NX_OVHD_HYD_ENG_3AB_PUMP_DISC_PB_IS_AUTO # HYD 3 PUMP DISC LOCK
+  - get: L:A32NX_OVHD_HYD_ENG_4AB_PUMP_DISC_PB_IS_AUTO # HYD 4 PUMP DISC LOCK
 
   - get: L:A32NX_OVHD_HYD_EPUMPGA_ON_PB_IS_AUTO # GND HYD EPUMP ON
   - get: L:A32NX_OVHD_HYD_EPUMPGB_ON_PB_IS_AUTO # GND HYD EPUMP ON
@@ -773,7 +793,6 @@ shared:
   - get: H:A32NX_KCCU_R_PLUSMINUS
   - get: L:A32NX_KCCU_R_KBD_ON_OFF # KBD sw
   - get: L:A32NX_KCCU_R_CCD_ON_OFF # CCD sw
-    set: (>K:SPOILERS_ARM_TOGGLE)
   
   # PARK BRK Panel
   - get: L:A32NX_PARK_BRAKE_LEVER_POS # PARKING BRAKE
