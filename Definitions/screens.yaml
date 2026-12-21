@@ -40,3 +40,16 @@
     - { name: SD,      gauge: DU, order: 6 }
     - { name: MFD CPT, gauge: DU, order: 7 }
     - { name: MFD FO,  gauge: DU, order: 8 }
+
+# iniBuilds A350 v2.0.0, order by Lejoueur295 (from panel.cfg). All six displays are one gauge.
+# CENTER LOWER is both MFDs side by side.
+- aircraft: A350
+  clicks: false
+  gestures: true
+  screens:
+    - { name: INNER L,      gauge: DU_A350, order: 1 }
+    - { name: INNER R,      gauge: DU_A350, order: 2 }
+    - { name: CENTER UPPER, gauge: DU_A350, order: 3 }
+    - { name: CENTER LOWER, gauge: DU_A350, order: 4 }
+    - { name: OUTER L,      gauge: DU_A350, order: 5 }
+    - { name: OUTER R,      gauge: DU_A350, order: 6 }

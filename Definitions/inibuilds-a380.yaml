@@ -577,8 +577,9 @@ shared:
     set: "`2 ${value * 16} (>K:KOHLSMAN_SET)`"
   - get: A:KOHLSMAN SETTING MB:3, Millibars
     set: "`3 ${value * 16} (>K:KOHLSMAN_SET)`"
+  # PARKING_BRAKES is a toggle: sent only when the two brakes differ, or they end up opposite.
   - get: A:BRAKE PARKING POSITION, Bool
-    set: (>K:PARKING_BRAKES)
+    set: "`${!!value !== !!current ? '1 (>K:PARKING_BRAKES)' : ''}`"
   - get: A:FLAPS HANDLE PERCENT, position 16k
     set: (>K:FLAPS_SET)
   - get: A:COM ACTIVE FREQUENCY:1, Hz

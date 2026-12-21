@@ -112,6 +112,38 @@ NVDA.
 - **Why:** most of what makes a shared flight feel shared, such as the same traffic and the same
   ATC, and glass cockpits like the A220's that upstream's sync could not reach.
 
+### Drago5212
+
+- **Who:** [Drago5212/FsCopilot](https://github.com/Drago5212/FsCopilot), the fork these changes
+  were made in, on top of francescotissera1211's 1.5.0.
+- **What:**
+  - presses and drags on the iniBuilds A380's displays sent as whole gestures (`gestures: true` in
+    `Definitions/screens.yaml`), with **Peer press** and **Peer drag** in the Develop window to test
+    them alone;
+  - the FlyByWire A380 profile fixes: shared displays, standby frequencies, door 4R and the hydraulic
+    pump disconnects;
+  - bringing Lejoueur295's A350 v2.0.0 profile and click handling into this build;
+  - the GitHub Actions fix for unpacking the bridge.
+- **How:** the gestures reuse xiprox's pointer sync, on the displays xray447's screen sync finds.
+- **Why:** over a real internet connection, live mouse events cut drags short and lost clicks.
+
+### Lejoueur295
+
+- **Who:** author of an unofficial FS Copilot 1.5.0 build for the iniBuilds A350 v2.0.0 (build 35,
+  December 2026), shared on the FS Copilot Discord. Written with help from Claude, as its notes say.
+- **What:**
+  - the A350 v2.0.0 profile (`Definitions/A350.yaml`) and the order of its displays in `screens.yaml`;
+  - the click timing for WASM displays (hover, press and release each get their own sim frames);
+  - making a click wait for the MFD page it was made on;
+  - sending the parking brake only when the two aircraft differ;
+  - telling the A350's two OIS pages apart.
+- **How:** rewritten to fit this build's gesture path, except the profile, which is the original minus
+  the entries that need that build's app.
+- **Left out:** dual input and shared typing (the A350Keys helper, whose source isn't in the package),
+  the 30-second repair, session-only options and wear.
+- **Why:** the older A350 profile was made for the aircraft before v2, and fast clicks can be missed
+  by WASM displays.
+
 ### LocatedInSpace
 
 - **Who:** [LocatedInSpace/FsCopilot](https://github.com/LocatedInSpace/FsCopilot), branch `main`.

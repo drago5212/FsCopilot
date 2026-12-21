@@ -248,7 +248,8 @@ The environment variable `FSCOPILOT_SKIP_FIREWALL=1` skips the firewall check in
 - **85 from the FS Copilot profile server** (2026-10-20). Five were new that day: Asobo Bonanza G36, Bluemesh Latécoère 631, Douglas DC-3, JF PA-28 Arrow and the WBSim C152 Fairing. Six were updated, among them DKgolfnut's hand-built PMDG DC-6.
 - **Seven FSS Boeing 727 profiles** the server no longer serves.
 - **Synaptic A220**, with pointer sync.
-- **iniBuilds A350, iniBuilds A400M and A2A PA-24 Comanche**, from xiprox's profile collection.
+- **iniBuilds A400M and A2A PA-24 Comanche**, from xiprox's profile collection.
+- **iniBuilds A350 v2.0.0**, by Lejoueur295, built on xiprox's A350 profile and adapted for this app. Not yet flown by two pilots in this form. xiprox's profile for the older A350 is in `Definitions/experimental/`.
 
 Each profile's header names or links its author, and those headers are unchanged. The app still checks the profile server and offers **Download** when your aircraft's profile has a newer version.
 

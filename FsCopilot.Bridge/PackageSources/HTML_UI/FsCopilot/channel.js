@@ -150,10 +150,14 @@ Channel.CONFIRM_MS = 10000;
 /*
  * instrumentIdentifier alone is not unique: the A220 reports 'CTP' for both CTPs.
  * The side is only in the instrument url's query (from panel.cfg), so it is appended.
+ * The A350's two OIS pages share the query as well; only the file name tells them apart.
  */
 Channel.keyFor = function (instrument) {
     const id = instrument.instrumentIdentifier || instrument.tagName.toLowerCase();
     const url = instrument.getAttribute('url') || instrument.getAttribute('Url') || '';
     const q = url.indexOf('?');
-    return q >= 0 ? id + '|' + url.substring(q + 1) : id;
+    const query = q >= 0 ? url.substring(q + 1) : '';
+    const side = /ini-efb-a350-(cpt|fo)\.html/i.exec(url);
+    if (side) return id + '|' + side[1].toLowerCase() + (query ? '&' + query : '');
+    return q >= 0 ? id + '|' + query : id;
 };

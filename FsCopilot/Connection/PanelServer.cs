@@ -104,6 +104,7 @@ public sealed class PanelServer : IDisposable
         w.WriteString("key", e.Key);
         w.WriteNumber("button", e.Button);
         w.WriteNumber("gap", e.GapMs);
+        w.WriteNumber("page", e.Flags);
         if (e.Kind == PointerKind.Drag)
         {
             w.WriteStartArray("path");
@@ -343,13 +344,14 @@ public sealed class PanelServer : IDisposable
         if (key.Length == 0) return;
         var button = (byte)msg.Double("button");
         var gap = (ushort)Math.Clamp(msg.Double("gap"), 0, 1000);
+        var page = (byte)Math.Clamp(msg.Double("page"), 0, 255);
 
         switch (msg.String("k"))
         {
             case "press":
                 var nx = (float)msg.Double("nx");
                 var ny = (float)msg.Double("ny");
-                _events.OnNext(new PointerEvent(key, 0, 0, 0, PointerKind.Press, button,
+                _events.OnNext(new PointerEvent(key, 0, 0, page, PointerKind.Press, button,
                     (ushort)Math.Clamp(msg.Double("hold"), 0, 1500), gap,
                     nx, ny, (float)msg.Double("ux", nx), (float)msg.Double("uy", ny), PointerEvent.NoPath));
                 break;
@@ -369,7 +371,7 @@ public sealed class PanelServer : IDisposable
                 if (points.Count < 2) return;
                 var first = points[0];
                 var last = points[^1];
-                _events.OnNext(new PointerEvent(key, 0, 0, 0, PointerKind.Drag, button, 0, gap,
+                _events.OnNext(new PointerEvent(key, 0, 0, page, PointerKind.Drag, button, 0, gap,
                     first.X, first.Y, last.X, last.Y, points.ToArray()));
                 break;
         }

@@ -13,17 +13,17 @@ class Pointer {
     /**
      * @param {HTMLElement} instrument
      * @param {string} key
-     * @param {{hoverFirst?: boolean}} [options] hoverFirst: move the cursor onto the point before
-     *        pressing. Glass (Wasm) displays only take a press where their cursor already is.
+     * @param {{glass?: boolean}} [options] glass: a Wasm display. It samples the mouse, so it only
+     *        takes a press where its cursor already is, and can miss one that is over too quickly.
      */
     constructor(instrument, key, options) {
         this._instrument = instrument;
         this.key = key;
-        this._hoverFirst = !!(options && options.hoverFirst);
+        this._glass = !!(options && options.glass);
         this._listeners = [];
         this._captureFns = [];
         // echo: our own replayed events seen by capture, two per replayed press.
-        this._stats = {captured: 0, replayed: 0, missed: 0, echo: 0, outside: 0, locked: 0, stalled: 0};
+        this._stats = {captured: 0, replayed: 0, missed: 0, echo: 0, outside: 0, locked: 0, stalled: 0, pageLate: 0};
         this._pendingDown = null;
         this._lastGestureEnd = 0;   // capture side: when the previous gesture ended
 
@@ -264,6 +264,7 @@ class Pointer {
             at: Date.now(), lastAt: 0,
             button: ev.button,
             travelled: 0,
+            page: this._page(n.nx),
             path: [[0, n.nx, n.ny]]
         };
     }
@@ -308,7 +309,7 @@ class Pointer {
         if (d && d.travelled >= Pointer.DRAG_MIN_PX && d.path.length > 1) {
             const path = d.path.slice();
             path.push([now - d.at, n.nx, n.ny]);
-            this._emit({v: 5, k: 'drag', key: this.key, button: button, gap: gap, path: path});
+            this._emit({v: 5, k: 'drag', key: this.key, button: button, gap: gap, page: d.page, path: path});
             return;
         }
 
@@ -322,8 +323,20 @@ class Pointer {
             uy: n.ny,
             hold: held > 1500 ? 1500 : held,
             gap: gap,
-            button: button
+            button: button,
+            page: d ? d.page : this._page(from.nx)
         });
+    }
+
+    /* The MFD page under the point, 0 when this display has none. The A350's lower centre screen
+     * is both MFDs side by side, so the half counts too. */
+    _page(nx) {
+        const vars = Pointer.PAGE_VARS[this.key];
+        if (!vars) return 0;
+        try {
+            const page = Math.round(SimVar.GetSimVarValue(vars[nx < 0.5 ? 0 : 1], 'number'));
+            return page > 0 && page < 256 ? page : 0;
+        } catch (e) { return 0; }
     }
 
     _listen(target, type, fn) {
@@ -375,14 +388,14 @@ class Pointer {
                     const go = this._once(() => {
                         this._disarm();
                         this._busy = false;
-                        this._run(msg);
+                        this._runOnPage(msg);
                         this._pump();
                     });
                     this._arm(wait + Pointer.REPLAY_DEADMAN_MS, go);
                     setTimeout(go, wait);
                     break;
                 }
-                this._run(msg);
+                this._runOnPage(msg);
             }
         } finally {
             this._pumping = false;
@@ -396,6 +409,28 @@ class Pointer {
         if (!this._lastReplayEnd || !msg.gap) return 0;
         const wait = msg.gap - (Date.now() - this._lastReplayEnd);
         return wait > 0 ? wait : 0;
+    }
+
+    /* A gesture made on another MFD page waits for this MFD to get there, but not forever. */
+    _runOnPage(msg) {
+        const nx = msg.k === 'drag' ? (msg.path && msg.path[0] ? msg.path[0][1] : 0) : msg.nx;
+        const ready = () => !msg.page || this._page(nx) === msg.page;
+        if (ready()) { this._run(msg); return; }
+
+        this._busy = true;
+        const start = Date.now();
+        const go = this._once(() => {
+            clearInterval(timer);
+            this._disarm();
+            if (!ready()) this._stats.pageLate++;
+            this._busy = false;
+            this._run(msg);
+            this._pump();
+        });
+        const timer = setInterval(() => {
+            if (ready() || Date.now() - start >= Pointer.PAGE_WAIT_MS) go();
+        }, Pointer.PAGE_POLL_MS);
+        this._arm(Pointer.PAGE_WAIT_MS + Pointer.REPLAY_DEADMAN_MS, go);
     }
 
     _run(msg) {
@@ -454,16 +489,32 @@ class Pointer {
         const target = this._overlay.hitTest(x, y);
         if (!target) { this._stats.missed++; return -1; }
 
-        if (this._hoverFirst) this._fire(target, 'mousemove', x, y, 0, msg.button);
-        this._fire(target, 'mousedown', x, y, 1, msg.button);
-
         const finish = () => {
             const upTarget = this._overlay.hitTest(x2, y2) || target;
             this._fire(upTarget, 'mouseup', x2, y2, 0, msg.button);
             this._fire(upTarget, 'click', x2, y2, 0, msg.button);
             this._stats.replayed++;
-            done();
+            if (this._glass) setTimeout(done, Pointer.GLASS_STEP_MS);
+            else done();
         };
+
+        // Hover, press, release: each step gets its own sim frames, or the display merges them.
+        if (this._glass) {
+            const hold = Math.max(msg.hold || 0, Pointer.GLASS_HOLD_MS);
+            this._fire(target, 'mousemove', x, y, 0, 0);
+            setTimeout(() => {
+                this._fire(target, 'mousedown', x, y, 1, msg.button);
+                setTimeout(() => {
+                    if (x2 !== x || y2 !== y) {
+                        this._fire(this._overlay.hitTest(x2, y2) || target, 'mousemove', x2, y2, 1, msg.button);
+                    }
+                    finish();
+                }, hold);
+            }, Pointer.GLASS_STEP_MS);
+            return hold + 2 * Pointer.GLASS_STEP_MS;
+        }
+
+        this._fire(target, 'mousedown', x, y, 1, msg.button);
 
         // The hold duration is kept, because panels read it (hold-to-reset and similar).
         if (msg.hold && msg.hold > 40) { setTimeout(finish, msg.hold); return msg.hold; }
@@ -488,11 +539,14 @@ class Pointer {
         const start = this._overlay.hitTest(first.x, first.y);
         if (!start) { this._stats.missed++; return -1; }
 
-        if (this._hoverFirst) this._fire(start, 'mousemove', first.x, first.y, 0, msg.button);
-        this._fire(start, 'mousedown', first.x, first.y, 1, msg.button);
-
         // Scheduled from the gesture start rather than chained, so timer delays don't add up.
         let elapsed = 0;
+        const press = () => this._fire(start, 'mousedown', first.x, first.y, 1, msg.button);
+        if (this._glass) {
+            this._fire(start, 'mousemove', first.x, first.y, 0, 0);
+            elapsed = Pointer.GLASS_STEP_MS;
+            setTimeout(press, elapsed);
+        } else press();
         let prev = 0;
         for (let i = 1; i < pts.length; i++) {
             let step = pts[i][0] - prev;
@@ -508,7 +562,8 @@ class Pointer {
                     if (isLast) {
                         this._fire(target, 'mouseup', p.x, p.y, 0, msg.button);
                         this._stats.replayed++;
-                        done();
+                        if (this._glass) setTimeout(done, Pointer.GLASS_STEP_MS);
+                        else done();
                     } else {
                         this._fire(target, 'mousemove', p.x, p.y, 1, msg.button);
                     }
@@ -516,7 +571,7 @@ class Pointer {
             })(i, elapsed, i === pts.length - 1);
         }
 
-        return elapsed;
+        return elapsed + (this._glass ? Pointer.GLASS_STEP_MS : 0);
     }
 }
 
@@ -532,5 +587,15 @@ Pointer.REPLAY_DEADMAN_MS = 3000; // past a gesture's expected end, release the 
 // One gesture fits underneath: a full drag replays in ~8 s, and one that stalls is released
 // by the deadman around 11. Past this the block is a backlog, which nothing bounds.
 Pointer.REPLAY_NOTICE_MS = 12000;
+Pointer.GLASS_STEP_MS = 50;     // glass: hover before a press, rest after a release
+Pointer.GLASS_HOLD_MS = 60;     // glass: shortest press it reliably sees
+Pointer.PAGE_WAIT_MS = 2500;    // longest a gesture waits for the MFD page it was made on
+Pointer.PAGE_POLL_MS = 100;
+// Page variable of the left and right half of each MFD, by glass key (screens.yaml).
+Pointer.PAGE_VARS = {
+    'DU_A380#7': ['L:INI_FMC_PAGE1', 'L:INI_FMC_PAGE1'],
+    'DU_A380#8': ['L:INI_FMC_PAGE2', 'L:INI_FMC_PAGE2'],
+    'DU_A350#4': ['L:INI_FMC_PAGE1', 'L:INI_FMC_PAGE2']
+};
 Pointer.STATE_DEADMAN_MS = 8000;
 Pointer.LOST_LINGER_MS = 10000;  // how long the red warning stands before retracting itself

@@ -119,4 +119,37 @@ public class ProfileTests
             .ToArray();
         Assert.Empty(problems);
     }
+
+    [Theory]
+    [InlineData("inibuilds-a380", "A:BRAKE PARKING POSITION")]
+    [InlineData("A350", "B:AIRLINER_PARK_BRK_PARKING_BRAKE")]
+    public void The_parking_brake_is_only_sent_when_the_two_aircraft_differ(string profile, string name)
+    {
+        var brake = Simulation.Definitions.Load(profile).Single(d => d.Get == name);
+        Assert.Equal(string.Empty, brake.Set(1.0, 1.0));
+        Assert.Equal(string.Empty, brake.Set(0.0, 0.0));
+        Assert.NotEqual(string.Empty, brake.Set(1.0, 0.0));
+        Assert.NotEqual(string.Empty, brake.Set(0.0, 1.0));
+    }
+
+    [Fact]
+    public void Every_a350_expression_evaluates()
+    {
+        foreach (var def in Simulation.Definitions.Load("A350").Where(d => d.Shared))
+        {
+            var sent = new[] { def.Set(1.0, 0.0), def.Set(0.0, 1.0) };
+            Assert.True(sent.Any(s => s.Contains("(>")), def.Get);
+            Assert.All(sent, s => Assert.True(s.Length < 512, def.Get));
+        }
+    }
+
+    [Theory]
+    [InlineData("inibuilds-a380", 5)]
+    [InlineData("A350", 6)]
+    public void The_glass_displays_are_on_the_gesture_path(string aircraft, int count)
+    {
+        var screens = Simulation.Screens.Load(aircraft);
+        Assert.True(screens.Gestures);
+        Assert.Equal(count, screens.Items.Count);
+    }
 }

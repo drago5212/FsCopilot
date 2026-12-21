@@ -6,7 +6,7 @@ using Network;
  * PointerEvent   Key       string  instrument key: identifier, or identifier|query
  *                Session   u64     random per app run of the sender
  *                Seq       u32     increases per sender run; presses and drags share it
- *                Flags     u8      reserved
+ *                Flags     u8      MFD page the gesture was made on, 0 when unknown
  *                Kind      u8      0 press, 1 drag
  *                Button    u8
  *                HoldMs    u16     press: down to up; drag: 0
@@ -19,7 +19,8 @@ using Network;
  *                From      u64     the acker's own session
  *
  * Codecs.Schema hashes every registered type, so adding either breaks pairing with
- * older builds. Flags exists so later additions can be bits instead of fields.
+ * older builds. Flags was reserved for later additions, so carrying the page in it doesn't:
+ * an older build sends 0 and ignores what it gets.
  */
 
 public enum PointerKind : byte

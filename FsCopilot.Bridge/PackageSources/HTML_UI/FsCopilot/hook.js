@@ -410,8 +410,7 @@ class Hook {
                 return;
             }
             if (!window.fscPointer) {
-                // glass displays only hit-test a press that the cursor is already over
-                window.fscPointer = new Pointer(instrument, this.key, {hoverFirst: !!this._gauge});
+                window.fscPointer = new Pointer(instrument, this.key, {glass: !!this._gauge});
                 window.fscPointer.onCapture((m) => channel.send({t: 'pointer', msg: m}));
                 this._pointerOwner = true;
             }

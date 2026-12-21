@@ -15,3 +15,6 @@ Profiles here are not loaded: FS Copilot only reads aircraft profiles from the t
   conversion whose own header says it was not yet verified. The loaded DC-6 profile is DKgolfnut's
   hand-built rewrite from the profile server (October 2026, fewer variables, known issues listed
   at its top).
+- `A350 v1.yaml`: xiprox's iniBuilds A350 profile, for the aircraft before v2.0.0. The loaded A350
+  profile is the one for v2.0.0, by Lejoueur295. To use this one, copy it over `Definitions/A350.yaml`
+  on both PCs.
