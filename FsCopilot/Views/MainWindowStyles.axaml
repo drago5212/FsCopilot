@@ -146,6 +146,11 @@
         <Setter Property="FontSize" Value="16"></Setter>
     </Style>
 
+    <Style Selector="TextBlock.SubHeading">
+        <Setter Property="FontWeight" Value="SemiBold"></Setter>
+        <Setter Property="Foreground" Value="#cbd5e1"></Setter>
+    </Style>
+
     <Style Selector="TextBlock.Note">
         <Setter Property="Foreground" Value="#94a3b8"></Setter>
     </Style>

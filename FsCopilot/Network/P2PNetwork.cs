@@ -194,15 +194,28 @@ public sealed class P2PNetwork : INetwork, IDisposable
     private async Task IntroduceLoop(CancellationToken ct)
     {
         await Task.Delay(1000, ct);
+        // A failure waits before trying again, longer each time (2 s up to a minute), and is
+        // logged once with its details, then only as a count: an unknown server address used
+        // to retry with no pause and write a stack trace thousands of times a second.
+        var failures = 0;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 await EnsureIntroduced(ct);
+                if (failures > 0) Log.Information("[Peer2Peer] Introduction works again after {Count} failures", failures);
+                failures = 0;
                 await Task.Delay(IntroduceInterval, ct);
             }
             catch (OperationCanceledException) { /* normal */ }
-            catch (Exception e) { Log.Error(e, "[Peer2Peer] Failed to introduce"); }
+            catch (Exception e)
+            {
+                failures++;
+                if (failures == 1) Log.Error(e, "[Peer2Peer] Failed to introduce");
+                else if (failures % 20 == 0) Log.Warning("[Peer2Peer] Still failing to introduce ({Count} tries): {Message}", failures, e.Message);
+                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(60, 2 * failures)), ct); }
+                catch (OperationCanceledException) { }
+            }
         }
     }
 

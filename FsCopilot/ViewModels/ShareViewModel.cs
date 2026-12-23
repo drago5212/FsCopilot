@@ -97,6 +97,7 @@ public sealed class ShareViewModel : ReactiveObject, IDisposable
                 var was = _trafficHost;
                 _trafficHost = host;
                 if (host != was) SpeakHost("traffic", host);
+                if (_wantTraffic && host is null) { _wantTraffic = false; TrafficOn = true; }
                 this.RaisePropertyChanged(nameof(TrafficCanHost));
                 this.RaisePropertyChanged(nameof(TrafficSharedBy));
                 this.RaisePropertyChanged(nameof(TrafficReceiving));
@@ -111,10 +112,22 @@ public sealed class ShareViewModel : ReactiveObject, IDisposable
                 var was = _atcHostPeer;
                 _atcHostPeer = host;
                 if (host != was) SpeakHost("ATC", host);
+                if (_wantAtc && host is null) { _wantAtc = false; AtcOn = true; }
+                this.RaisePropertyChanged(nameof(BeyondHere));
                 this.RaisePropertyChanged(nameof(AtcCanHost));
                 this.RaisePropertyChanged(nameof(AtcSharedBy));
                 this.RaisePropertyChanged(nameof(AtcReceiving));
                 this.RaisePropertyChanged(nameof(ShowNote));
+            })
+            .DisposeWith(_d);
+
+        share.Yielded
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(y =>
+            {
+                if (y.Feature == ShareSwitch.Feature.Traffic) TrafficOn = false; else AtcOn = false;
+                this.RaisePropertyChanged(nameof(BeyondHere));
+                Notice = $"{Name(y.Peer)} uses their ATC app now: ATC and traffic come from them.";
             })
             .DisposeWith(_d);
 
@@ -203,6 +216,36 @@ public sealed class ShareViewModel : ReactiveObject, IDisposable
 
     private void ApplyTrafficIntent() => _share.Request(ShareSwitch.Feature.Traffic, _trafficOn && _simConnected && _sessionActive);
 
+    // -- BeyondATC on this PC: one switch for ATC audio and traffic, taking them over ---------
+
+    private bool _wantAtc, _wantTraffic;
+
+    /// <summary>
+    /// This PC runs the ATC app (BeyondATC): it shares ATC audio and traffic, and the other pilot's
+    /// push-to-talk and CPDLC come here. Switching it on takes both over from the other pilot.
+    /// </summary>
+    public bool BeyondHere
+    {
+        get => _atcHostPeer == _share.SelfId || _atcOn;
+        set
+        {
+            if (value)
+            {
+                if (_atcHostPeer is { } a && a != _share.SelfId) { _wantAtc = true; _share.AskTakeOver(ShareSwitch.Feature.Atc); }
+                else AtcOn = true;
+                if (_trafficHost is { } t && t != _share.SelfId) { _wantTraffic = true; _share.AskTakeOver(ShareSwitch.Feature.Traffic); }
+                else TrafficOn = true;
+            }
+            else
+            {
+                _wantAtc = _wantTraffic = false;
+                AtcOn = false;
+                TrafficOn = false;
+            }
+            this.RaisePropertyChanged();
+        }
+    }
+
     // -- ATC --------------------------------------------------------------------------------
 
     public bool AtcOn
@@ -233,6 +276,11 @@ public sealed class ShareViewModel : ReactiveObject, IDisposable
     };
 
     public ObservableCollection<AtcAppItem> AtcApps { get; } = [];
+
+    /// <summary>Which ATC apps run on this PC, for the "ATC app on this PC" row.</summary>
+    public string AtcAppFound => _detectedApps.Count == 0
+        ? "None running here yet: start BeyondATC or SayIntentions.AI first."
+        : "Found here: " + string.Join(", ", _detectedApps.Select(a => a.Label));
 
     public AtcAppItem? SelectedAtcApp
     {
@@ -296,6 +344,7 @@ public sealed class ShareViewModel : ReactiveObject, IDisposable
     private void RebuildApps()
     {
         var detected = _detectedApps;
+        this.RaisePropertyChanged(nameof(AtcAppFound));
         var items = new List<AtcAppItem>();
         foreach (var app in detected) items.Add(new AtcAppItem(app.Label, app.Exe, false));
         if (_sessionApps is { } sessions)

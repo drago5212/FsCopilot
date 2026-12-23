@@ -47,15 +47,23 @@ jobs:
         shell: bash
         run: dotnet publish FsCopilot/FsCopilot.csproj -c Release -r win-x64 -o publish -p:Version=${{ steps.version.outputs.version }}
 
-      # The bridge package needs the MSFS SDK only for its WASM module, which this fork does not change.
+      # A350 typing and dual input, started by the app from next to FsCopilot.exe. Public leaves the
+      # A380 out until its port is tested.
+      - name: Publish A350Keys
+        shell: bash
+        run: |
+          dotnet publish A350Keys/A350Keys.csproj -c Release -o publish -p:Public=true
+          cp -r A350Keys/Sounds publish/Sounds
+
+      # The bridge package needs the MSFS SDK only for its WASM module, which is kept prebuilt in the repo.
       # Take the prebuilt package from upstream and overlay this repo's bridge HTML/JS on top of it.
       - name: Build bridge package
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The WASM module comes from upstream's 1.2.1 release whatever this fork's own version is
-          # (the app's version line has moved on; the module and its source have not).
+          # The package comes from upstream's 1.2.1 release whatever this fork's own version is; its
+          # WASM module is replaced by the 1.2.2 kept in the repository (no MSFS SDK here to build it).
           upstream_version=1.2.1
           mkdir -p upstream
           gh release download "v$upstream_version" --repo yury-sch/FsCopilot --pattern '*.zip' --dir upstream \
@@ -69,6 +77,12 @@ jobs:
           fi
           mkdir -p publish/Community
           cp -r "$bridge" publish/Community/
+          module=$(find publish/Community/fscopilot-bridge -iname 'FsCopilot.wasm' | head -n 1)
+          if [ -z "$module" ]; then
+            echo "::error::No FsCopilot.wasm in the upstream bridge package"
+            exit 1
+          fi
+          cp FsCopilot.Bridge/PackageSources/Modules/FsCopilot.wasm "$module"
           python .github/scripts/overlay_bridge.py publish/Community/fscopilot-bridge FsCopilot.Bridge/PackageSources/HTML_UI
 
       # The app refuses a bridge whose WASM reports a different version, so check the bundled one here.

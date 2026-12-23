@@ -84,10 +84,10 @@ public class Definitions : IReadOnlyCollection<Definition>
 
         var master = (cfg.Master ?? [])
             .Where(m => !string.IsNullOrWhiteSpace(m.Get))
-            .Select(m => new Definition(false, m.Get, m.Set, m.Skp)).ToArray();
+            .Select(m => new Definition(false, m.Get, m.Set, m.Skp, m.Repair) { Session = m.Session, Fix = Inputs(m.Fix), Pic = m.Pic }).ToArray();
         var shared = (cfg.Shared ?? [])
             .Where(m => !string.IsNullOrWhiteSpace(m.Get))
-            .Select(m => new Definition(true, m.Get, m.Set, m.Skp)).ToArray();
+            .Select(m => new Definition(true, m.Get, m.Set, m.Skp, m.Repair) { Follow = m.Follow, Steps = m.Steps, When = m.When, Session = m.Session, Fix = Inputs(m.Fix), Pic = m.Pic }).ToArray();
         var ignore = (cfg.Ignore ?? []).Where(i => !string.IsNullOrWhiteSpace(i)).Select(i => i.Trim()).ToArray();
         var pointer = (cfg.Pointer ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray();
         var notes = (cfg.Notes ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToArray();
@@ -208,8 +208,42 @@ public class Definitions : IReadOnlyCollection<Definition>
             public string? Set { get; set; }
             [YamlMember(Alias = "skp")]
             public string? Skp { get; set; }
+            // Not synced live: only compared when a pilot joins and at the 30-second check, where a
+            // difference runs set: once (an engaged autopilot, read from its light, pressed on the other PC).
+            [YamlMember(Alias = "repair")]
+            public bool Repair { get; set; }
+            // Synced, but the other pilot's value is applied only once clicks have settled and this
+            // pilot has not just changed it (a screen page: a click still on its way must not land on
+            // a page it was not meant for).
+            [YamlMember(Alias = "follow")]
+            public bool Follow { get; set; }
+            // Repair of a knob moved by presses: how much one press moves it. The repair presses
+            // (one a second) until the value matches, instead of once.
+            [YamlMember(Alias = "steps")]
+            public double Steps { get; set; }
+            // Repair only while the pilot in control has this other value, as "NAME = VALUE"
+            // (a page picked by hand: its light is on).
+            [YamlMember(Alias = "when")]
+            public string? When { get; set; }
+            // Synced for the session only: this PC's value is kept before the other pilot's is applied
+            // and put back when the session ends (an aircraft option from the host's EFB).
+            [YamlMember(Alias = "session")]
+            public bool Session { get; set; }
+            // With repair: a result the aircraft computes (an engine running, the APU, a pack). It is
+            // never written: when it stays different from the pilot in control's, these inputs are
+            // applied again with the pilot in control's values.
+            [YamlMember(Alias = "fix")]
+            public string[]? Fix { get; set; }
+            // At the 30-second check the pilot in control's value wins, not whoever changed it last:
+            // the aircraft changes it by itself too (an autopilot that disconnects).
+            [YamlMember(Alias = "pic")]
+            public bool Pic { get; set; }
         }
     }
+
+    // "L:NAME, Units" -> "L:NAME", the key the links are kept under.
+    private static string[] Inputs(string[]? fix) =>
+        fix?.Select(f => f.Split(',')[0].Trim()).Where(f => f.Length > 0).ToArray() ?? [];
 
     public IEnumerator<Definition> GetEnumerator() => _links.AsReadOnly().GetEnumerator();
 
@@ -236,14 +270,26 @@ public partial class Definition
     private static partial Regex SetRegex();
     
     private readonly string? _set;
+    /// <summary>The set: text as written in the profile.</summary>
+    public string? SetText => _set;
     public bool Shared { get; init; }
     public string Get { get; init; }
     public string Units { get; init; }
     public string? Skip { get; init; }
+    public bool Repair { get; init; }
+    public bool Follow { get; init; }
+    public double Steps { get; init; }
+    public string? When { get; init; }
+    public bool Session { get; init; }
+    /// <summary>At the check the pilot in control's value wins (the aircraft changes it by itself too).</summary>
+    public bool Pic { get; init; }
+    /// <summary>A result's inputs, applied again from the pilot in control when the result differs.</summary>
+    public string[] Fix { get; init; } = [];
 
-    public Definition(bool shared, string get, string? set, string? skp)
+    public Definition(bool shared, string get, string? set, string? skp, bool repair = false)
     {
         Shared = shared;
+        Repair = repair;
         var parts = get.Split(',');
         Get = parts[0].Trim();
         Units = parts.Length > 1 
@@ -321,6 +367,12 @@ public partial class Definition
 
     /// Applies an incoming value to the sim. Used for updates received from a peer and for local playback.
     /// Updates from a peer are registered with Skip so the change they cause is not sent straight back out.
+    private static bool Same(object value, object? current) => current != null && Simulation.Skip.Same(value, current);
+
+    /// <summary>True for a press-style entry (its set writes only when the value is 1, or similar):
+    /// such values are never resent or repaired, or a press would be repeated.</summary>
+    public bool Conditional => _set != null && _set.Contains('?');
+
     public void ApplyTo(SimClient sim, object value, object? current, bool fromPeer)
     {
         if (!Shared)
@@ -332,11 +384,12 @@ public partial class Definition
         else
         {
             var expression = Set(value, current ?? value);
+            if (string.IsNullOrWhiteSpace(expression)) return;
             if (expression.Contains(">K:#"))
             {
                 var set = ParseSet(value, current ?? value, out var units, out var values);
                 if (values.Length == 0) return;
-                if (fromPeer) Simulation.Skip.Next(Get);
+                if (fromPeer && !Same(value, current)) Simulation.Skip.Next(Get, value);
                 sim.Set(set, units, values);
             }
             else
@@ -344,7 +397,8 @@ public partial class Definition
                 if ((expression.Contains(">K:") || expression.Contains(">B:"))
                     && expression.Contains("TOGGLE", StringComparison.OrdinalIgnoreCase)
                     && value.Equals(current)) return;
-                if (fromPeer) Simulation.Skip.Next(Get);
+                // Only a change is echoed: the same value again (a resend, the 30-second check) is not.
+                if (fromPeer && !Same(value, current)) Simulation.Skip.Next(Get, value);
                 sim.Execute(expression);
             }
         }

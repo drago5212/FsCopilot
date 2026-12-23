@@ -48,8 +48,8 @@ public class MasterSwitch : IDisposable
             .Where(pair => pair.Count == 2 && pair[1] > pair[0] && IsMaster)
             .Subscribe(_ => net.SendAll(new SetMaster(_peerId))));
         
-        _d.Add(_master
-            .Subscribe(isMaster => sim.SetControl(isMaster ? BehaviorControl.Master : BehaviorControl.Slave)));
+        // Whether this sim flies the aircraft or follows is PositionAuthority's now: the position can
+        // come from a PC other than the pilot in control's.
         
         _d.Add(_master.DistinctUntilChanged()
             .Where(isMaster => isMaster)

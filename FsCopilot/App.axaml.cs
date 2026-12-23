@@ -38,9 +38,12 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // The A350 extras run beside FS Copilot, started and stopped with it.
+            A350.A350Helper.Start();
             desktop.Exit += (_, _) =>
             {
                 _appCts.Cancel();
+                A350.A350Helper.Stop();
 
                 // Before the sockets drop, so panels can tell a quit from a crash.
                 Locator.Current.GetService<PanelServer>()?.Shutdown();
@@ -49,6 +52,10 @@ public class App : Application
                 Locator.Current.GetService<ViewModels.ShareViewModel>()?.Dispose();
                 Locator.Current.GetService<Audio.AtcHost>()?.Dispose();
                 Locator.Current.GetService<Audio.AtcReceiver>()?.Dispose();
+                Locator.Current.GetService<GsxSync>()?.Dispose();
+                Locator.Current.GetService<Audio.AtcVoice>()?.Dispose();
+                Locator.Current.GetService<CpdlcSync>()?.Dispose();
+                Locator.Current.GetService<JetwaySync>()?.Dispose();
 
                 var net = Locator.Current.GetService<INetwork>();
                 net?.Disconnect();
@@ -171,4 +178,4 @@ public class App : Application
             await dialog.ShowDialog(desktop.MainWindow);
         }
     }
-}
+}

@@ -4,6 +4,15 @@
 # =====================================================================
 # A380 FSCopilot
 # =====================================================================
+# The glass displays, in the order of screens.yaml: ND CPT, ND F/O, SD, MFD CPT, MFD F/O.
+# Presses and drags on them are replayed in order on the other side, an MFD one on the same page.
+pointer:
+  - DU_A380_1
+  - DU_A380_2
+  - DU_A380_3
+  - DU_A380_4
+  - DU_A380_5
+
 include:
   - modules/FSDT_GSX.yaml
   - modules/HuesZCore.yaml

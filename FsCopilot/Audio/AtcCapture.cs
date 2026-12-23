@@ -73,6 +73,14 @@ public sealed class AtcCapture : IDisposable
         catch { /* the session may not exist yet */ }
     }
 
+    /// <summary>FS Copilot just set the mixer level itself: divide it out from the next sample, not
+    /// at the next poll, so the other pilot hears no step while it changes.</summary>
+    public void MixerSetTo(float volume)
+    {
+        MixerVolume = volume;
+        _gain = volume > 0 ? Math.Min(MaxGain, 1f / volume) : 1f;
+    }
+
     private void OnPcm(byte[] pcm, int bytes)
     {
         var samples = bytes / 2;

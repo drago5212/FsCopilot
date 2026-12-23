@@ -44,8 +44,19 @@ public sealed class AtcHost : IDisposable
     /// </summary>
     public IReadOnlyList<AtcApps.App> ListAudioSessions() => AtcApps.AudioSessionProcesses();
 
-    public AtcHost(INetwork net, ShareSwitch share, Settings settings)
+    // A350: the ATC app plays at the aircraft's COM volume (the louder side); its mixer level is
+    // set to this pilot's side's share. The capture divides the mixer level out, up to x10, so
+    // the other pilot gets the same audio whatever is set here: hence the 10 % floor.
+    private readonly RadioVolume _radio;
+    private readonly Settings _settings;
+    private float? _userMixer;
+    private float _lastShare;
+
+    public AtcHost(INetwork net, ShareSwitch share, Settings settings, RadioVolume radio)
     {
+        _radio = radio;
+        _settings = settings;
+        radio.Changed += () => { lock (_lock) ApplyRadio(); };
         _net = net;
         _share = share;
         PreferredApp = settings.AtcApp;
@@ -131,6 +142,8 @@ public sealed class AtcHost : IDisposable
             _closedApp = null;
             _unsupported = false;
             Log.Information("[Atc] Capturing {App} (pid {Pid})", app.Exe, app.Pid);
+            _userMixer = null;
+            ApplyRadio();
             _status.OnNext(new Status(Phase.Capturing, app.Exe, false));
         }
         catch (Exception e)
@@ -143,10 +156,53 @@ public sealed class AtcHost : IDisposable
         }
     }
 
+    private void ApplyRadio()
+    {
+        if (_capture is not { } capture) return;
+        try
+        {
+            if (_userMixer is null)
+            {
+                var now = AtcApps.SessionVolume(capture.Pid).Volume;
+                // Still at the level FS Copilot left (closed or crashed before putting it back):
+                // the pilot's own level is the one saved then.
+                var left = _settings.AtcAppMixerSet >= 0 && Math.Abs(now - _settings.AtcAppMixerSet) < 0.01f;
+                _userMixer = left && _settings.AtcAppMixer > 0 ? _settings.AtcAppMixer : now;
+                if (left) Log.Information("[Atc] The ATC app was still at FS Copilot's level: using your own, {Level:0}%", _userMixer * 100);
+            }
+            else if (_settings.AtcAppMixerSet >= 0 && _lastShare > 0)
+            {
+                // Moved by hand in the Windows mixer since: that is the pilot's new own level.
+                var now = AtcApps.SessionVolume(capture.Pid).Volume;
+                if (Math.Abs(now - _settings.AtcAppMixerSet) >= 0.01f)
+                {
+                    _userMixer = Math.Clamp(now / _lastShare, 0f, 1f);
+                    Log.Information("[Atc] ATC app volume changed by hand: your own level is now {Level:0}%", _userMixer * 100);
+                }
+            }
+            _lastShare = Math.Max(0.1f, _radio.Factor);
+            var level = Math.Clamp(_userMixer.Value * _lastShare, 0f, 1f);
+            if (Math.Abs(level - _settings.AtcAppMixerSet) < 0.001f && Math.Abs(_userMixer.Value - _settings.AtcAppMixer) < 0.001f) return;
+            AtcApps.SetSessionVolume(capture.Pid, level);
+            capture.MixerSetTo(level);
+            _settings.AtcAppMixer = _userMixer.Value;
+            _settings.AtcAppMixerSet = level;
+            _settings.Save();
+        }
+        catch (Exception e) { Log.Debug("[Atc] Could not set the ATC app's volume: {Message}", e.Message); }
+    }
+
     private void Detach()
     {
         lock (_lock)
         {
+            if (_capture is { } c && _userMixer is { } user)
+            {
+                try { AtcApps.SetSessionVolume(c.Pid, user); } catch { }
+                _settings.AtcAppMixerSet = -1;
+                _settings.Save();
+            }
+            _userMixer = null;
             _capture?.Dispose();
             _capture = null;
             _captureExe = null;

@@ -27,10 +27,10 @@ public sealed class PanelServer : IDisposable
     private readonly BehaviorSubject<bool> _bindFailed = new(false);
     private readonly CompositeDisposable _d = new();
     private readonly Subject<PointerEvent> _events = new();
+    private readonly Subject<(string Key, string Page, bool Beat)> _pages = new();
     private int _undelivered;
 
     private volatile string[] _pointerKeys = [];
-    private volatile IReadOnlyDictionary<string, string> _glass = new Dictionary<string, string>();
     private volatile string _syncState = SyncState.None;
     private volatile bool _isMaster = true;
     private volatile bool _closing;
@@ -42,6 +42,39 @@ public sealed class PanelServer : IDisposable
 
     /// <summary>Gestures from local panels, unstamped (no Session/Seq yet).</summary>
     public IObservable<PointerEvent> Events => _events.ObserveOn(TaskPoolScheduler.Default);
+
+    /// <summary>The page a tablet now shows (Beat: the periodic repeat from the pilot in control).</summary>
+    public IObservable<(string Key, string Page, bool Beat)> Pages => _pages.ObserveOn(TaskPoolScheduler.Default);
+
+    // A350 failures from the tablet: one started or reset (Ids is one id, List false), or the pilot
+    // in control's active failures (Ids one per line, List true). Ids are JSON values as text.
+    private readonly Subject<(string Ids, bool Fail, bool List)> _failures = new();
+    public IObservable<(string Ids, bool Fail, bool List)> Failures => _failures.ObserveOn(TaskPoolScheduler.Default);
+
+    public void SendFailure(string ids, bool fail, bool list) => Broadcast(Json(w =>
+    {
+        w.WriteString("t", "failure");
+        if (list)
+        {
+            w.WriteStartArray("list");
+            foreach (var id in ids.Split('\n', StringSplitOptions.RemoveEmptyEntries)) w.WriteStringValue(id);
+            w.WriteEndArray();
+        }
+        else
+        {
+            w.WriteString("id", ids);
+            w.WriteBoolean("fail", fail);
+        }
+    }));
+
+    /// <summary>Tells this PC's tablet which page the other pilot's tablet shows.</summary>
+    public void SendPage(string key, string page, bool beat) => Route(key, Json(w =>
+    {
+        w.WriteString("t", "efbpage");
+        w.WriteString("key", key);
+        w.WriteString("page", page);
+        w.WriteBoolean("beat", beat);
+    }));
 
     public PanelServer()
     {
@@ -75,13 +108,9 @@ public sealed class PanelServer : IDisposable
         _d.Add(Observable.Interval(StateRenewal).Subscribe(_ => Broadcast(StateJson())));
     }
 
-    /// <param name="pointerKeys">keys of the panels that capture and replay gestures</param>
-    /// <param name="glass">glass display address -> the key it has to hello with (screens.yaml
-    /// "gestures: true"); a glass panel has no unique key of its own</param>
-    public void Configure(IReadOnlyCollection<string> pointerKeys, IReadOnlyDictionary<string, string>? glass = null)
+    public void Configure(IReadOnlyCollection<string> pointerKeys)
     {
         _pointerKeys = pointerKeys.ToArray();
-        _glass = glass ?? new Dictionary<string, string>();
         Broadcast(ConfigJson());
         // A panel entering pointer mode stays locked until it hears a state.
         Broadcast(StateJson());
@@ -104,7 +133,7 @@ public sealed class PanelServer : IDisposable
         w.WriteString("key", e.Key);
         w.WriteNumber("button", e.Button);
         w.WriteNumber("gap", e.GapMs);
-        w.WriteNumber("page", e.Flags);
+        if (e.Extra.Length > 0) w.WriteString("x", e.Extra);
         if (e.Kind == PointerKind.Drag)
         {
             w.WriteStartArray("path");
@@ -326,6 +355,32 @@ public sealed class PanelServer : IDisposable
             case "stats":
                 Log.Debug("[PanelServer] Panel stats: {Stats}", text);
                 break;
+            case "failure":
+                if (json.TryGetProperty("list", out var list) && list.ValueKind == JsonValueKind.Array)
+                {
+                    var ids = list.EnumerateArray()
+                        .Where(v => v.ValueKind == JsonValueKind.String)
+                        .Select(v => v.GetString() ?? "")
+                        .Where(v => v.Length is > 0 and <= 64 && !v.Contains('\n'))
+                        .Take(200).ToArray();
+                    if (ids.Length > 0) _failures.OnNext((string.Join('\n', ids), true, true));
+                    return;
+                }
+                var failId = json.String("id");
+                if (failId.Length is 0 or > 64 || failId.Contains('\n')) return;
+                var fail = json.TryGetProperty("fail", out var f) && f.ValueKind == JsonValueKind.True;
+                Log.Information("[PanelServer] Failure {Id} {What} on this PC", failId, fail ? "started" : "reset");
+                _failures.OnNext((failId, fail, false));
+                break;
+
+            case "efbpage":
+                var pageKey = json.String("key");
+                var page = json.String("page");
+                if (pageKey.Length == 0 || page.Length == 0 || page.Length > 64) return;
+                var beat = json.TryGetProperty("beat", out var b) && b.ValueKind == JsonValueKind.True;
+                if (!beat) Log.Debug("[PanelServer] {Key} shows page {Page}", pageKey, page);
+                _pages.OnNext((pageKey, page, beat));
+                break;
         }
     }
 
@@ -344,16 +399,17 @@ public sealed class PanelServer : IDisposable
         if (key.Length == 0) return;
         var button = (byte)msg.Double("button");
         var gap = (ushort)Math.Clamp(msg.Double("gap"), 0, 1000);
-        var page = (byte)Math.Clamp(msg.Double("page"), 0, 255);
+        var extra = msg.String("x");
+        if (extra.Length > PointerEvent.MaxExtra) extra = "";
 
         switch (msg.String("k"))
         {
             case "press":
                 var nx = (float)msg.Double("nx");
                 var ny = (float)msg.Double("ny");
-                _events.OnNext(new PointerEvent(key, 0, 0, page, PointerKind.Press, button,
+                _events.OnNext(new PointerEvent(key, 0, 0, 0, PointerKind.Press, button,
                     (ushort)Math.Clamp(msg.Double("hold"), 0, 1500), gap,
-                    nx, ny, (float)msg.Double("ux", nx), (float)msg.Double("uy", ny), PointerEvent.NoPath));
+                    nx, ny, (float)msg.Double("ux", nx), (float)msg.Double("uy", ny), PointerEvent.NoPath, extra));
                 break;
             case "drag":
                 if (!msg.TryGetProperty("path", out var path) || path.ValueKind != JsonValueKind.Array) return;
@@ -371,21 +427,30 @@ public sealed class PanelServer : IDisposable
                 if (points.Count < 2) return;
                 var first = points[0];
                 var last = points[^1];
-                _events.OnNext(new PointerEvent(key, 0, 0, page, PointerKind.Drag, button, 0, gap,
-                    first.X, first.Y, last.X, last.Y, points.ToArray()));
+                _events.OnNext(new PointerEvent(key, 0, 0, 0, PointerKind.Drag, button, 0, gap,
+                    first.X, first.Y, last.X, last.Y, points.ToArray(), extra));
                 break;
         }
+    }
+
+    private volatile string? _seat;
+
+    /// <summary>This pilot's seat for the A350 EFB option ("cpt", "fo" or null: leave it).</summary>
+    public void SetSeat(string? seat)
+    {
+        _seat = seat is "cpt" or "fo" ? seat : null;
+        Broadcast(ConfigJson());
     }
 
     private string ConfigJson() => Json(w =>
     {
         w.WriteString("t", "config");
+        if (_seat != null) w.WriteString("seat", _seat);
+        // Test mode (FSC_LOOPBACK=1): the bridge lets this PC's own MFD clicks select the mirrored cursor.
+        if (Environment.GetEnvironmentVariable("FSC_LOOPBACK") == "1") w.WriteBoolean("loopback", true);
         w.WriteStartArray("pointer");
         foreach (var key in _pointerKeys) w.WriteStringValue(key);
         w.WriteEndArray();
-        w.WriteStartObject("glass");
-        foreach (var (address, key) in _glass) w.WriteString(address, key);
-        w.WriteEndObject();
     });
 
     private string StateJson() => Json(w =>

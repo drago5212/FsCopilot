@@ -10,20 +10,16 @@
  * Coherent GT is Chrome 49: MouseEvent only, no optional chaining, no ??, no class fields.
  */
 class Pointer {
-    /**
-     * @param {HTMLElement} instrument
-     * @param {string} key
-     * @param {{glass?: boolean}} [options] glass: a Wasm display. It samples the mouse, so it only
-     *        takes a press where its cursor already is, and can miss one that is over too quickly.
-     */
-    constructor(instrument, key, options) {
+    /* glass: a Wasm display. It samples the mouse, so it needs a hover first and a real hold. */
+    constructor(instrument, key, glass) {
         this._instrument = instrument;
         this.key = key;
-        this._glass = !!(options && options.glass);
+        this._glass = glass === true;
+        this._replayFns = [];
         this._listeners = [];
         this._captureFns = [];
         // echo: our own replayed events seen by capture, two per replayed press.
-        this._stats = {captured: 0, replayed: 0, missed: 0, echo: 0, outside: 0, locked: 0, stalled: 0, pageLate: 0};
+        this._stats = {captured: 0, replayed: 0, missed: 0, echo: 0, outside: 0, locked: 0, stalled: 0};
         this._pendingDown = null;
         this._lastGestureEnd = 0;   // capture side: when the previous gesture ended
 
@@ -49,6 +45,11 @@ class Pointer {
         this._listen(document, 'mousedown', (ev) => this._onDown(ev));
         this._listen(document, 'mousemove', (ev) => this._onMove(ev));
         this._listen(document, 'mouseup', (ev) => this._onUp(ev));
+        this._hover = false;    // this PC's own mouse is on this display
+        this._listen(document, 'mouseenter', (ev) => { if (!ev.selfEmit) this._hover = true; });
+        this._listen(document, 'mouseleave', (ev) => {
+            if (!ev.selfEmit && (ev.target === this._instrument || ev.target === this._canvas(ev.target))) this._hover = false;
+        });
 
         // No renewal means the app is gone, and a blocking overlay must not outlive it.
         this._watchdog = setInterval(() => {
@@ -89,6 +90,102 @@ class Pointer {
 
     onCapture(fn) { this._captureFns.push(fn); }
 
+    /* A350Keys. A typed key travels as a press with a marker button, because the app's queue carries
+     * nothing else: button = 240 + side, hold = key number. The point lies off the display, so a
+     * version without this code finds nothing there and ignores it. */
+    useKeys(link) { this._keys = link; }
+
+    static isKey(msg) { return msg.k === 'press' && msg.button > Pointer.KEY_BUTTON && msg.button <= Pointer.KEY_BUTTON + 2; }
+
+    captureKey(side, key) {
+        const now = Date.now();
+        const gap = this._gapBefore(now);
+        this._lastGestureEnd = now;
+        this._emit({v: 5, k: 'press', key: this.key, nx: -1, ny: -1, ux: -1, uy: -1,
+            hold: key, gap: gap, button: Pointer.KEY_BUTTON + side});
+    }
+
+    _replayKey(msg, done) {
+        if (!this._keys) { this._stats.missed++; return -1; }
+        this._keys.press(msg.button - Pointer.KEY_BUTTON, msg.hold, (ok) => {
+            if (ok) this._stats.replayed++; else this._stats.missed++;
+            done();
+        });
+        return 1000;
+    }
+
+    /* Tablet typing. A key typed into a tablet field travels with the field's position
+     * (button = TEXT_BUTTON, hold = key number), so the other tablet types it into the field at
+     * that place even if that field does not have the focus there. */
+    captureText(key) {
+        const now = Date.now();
+        const gap = this._gapBefore(now);
+        this._lastGestureEnd = now;
+        let nx = -1, ny = -1;
+        const el = Pointer.textField(document.activeElement);
+        const r = this._rect();
+        if (el && r.width && r.height) {
+            const b = el.getBoundingClientRect();
+            nx = Math.round(((b.left + b.width / 2 - r.left) / r.width) * 1e4) / 1e4;
+            ny = Math.round(((b.top + b.height / 2 - r.top) / r.height) * 1e4) / 1e4;
+        }
+        this._emit({v: 5, k: 'press', key: this.key, nx: nx, ny: ny, ux: nx, uy: ny,
+            hold: key, gap: gap, button: Pointer.TEXT_BUTTON});
+    }
+
+    static isText(msg) { return msg.k === 'press' && msg.button === Pointer.TEXT_BUTTON; }
+
+    /* A text field, or null: buttons, boxes and sliders are inputs too but take no typing. */
+    static textField(el) {
+        if (!el || !el.tagName) return null;
+        if (el.tagName === 'TEXTAREA') return el;
+        if (el.tagName !== 'INPUT') return null;
+        return /^(button|checkbox|radio|submit|reset|range|file|image|color|hidden)$/i.test(el.type || '') ? null : el;
+    }
+
+    _replayText(msg, done) {
+        const name = Pointer.KEY_NAMES[msg.hold];
+        let el = null;
+        const r = this._rect();
+        if (msg.nx >= 0 && r.width && r.height) {
+            const hit = this._overlay.hitTest(Math.round(r.left + msg.nx * r.width), Math.round(r.top + msg.ny * r.height));
+            el = Pointer.textField(hit) || (hit && hit.querySelector ? Pointer.textField(hit.querySelector('input,textarea')) : null);
+        }
+        if (!el) el = Pointer.textField(document.activeElement);
+        if (!el || !name) { this._stats.missed++; return -1; }
+        const ch = name.length === 1 ? name : Pointer.KEY_CHARS[name];
+        const old = String(el.value == null ? '' : el.value);
+        let value = old;
+        if (name === 'BACKSPACE') value = old.slice(0, -1);
+        else if (ch && !(el.maxLength > 0 && old.length >= el.maxLength)) value = old + ch;
+        try {
+            if (value !== old) {
+                // The native setter, so a page that wraps .value still sees the change.
+                const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                const d = Object.getOwnPropertyDescriptor(proto, 'value');
+                if (d && d.set) d.set.call(el, value); else el.value = value;
+                el.dispatchEvent(new Event('input', {bubbles: true}));
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+            if (name === 'ENTER') {
+                ['keydown', 'keyup'].forEach((t) => {
+                    const e = new Event(t, {bubbles: true, cancelable: true});
+                    e.key = 'Enter'; e.keyCode = 13; e.which = 13;
+                    el.dispatchEvent(e);
+                });
+            }
+            this._stats.replayed++;
+        } catch (e) {
+            console.warn('[FsCopilot] [Pointer] Tablet text replay failed: ' + e);
+            this._stats.missed++;
+        }
+        setTimeout(done, Pointer.TEXT_STEP_MS);
+        return Pointer.TEXT_STEP_MS;
+    }
+
+    /* Called with every gesture as it starts replaying, in order. */
+    onReplay(fn) { this._replayFns.push(fn); }
+
     stats() {
         const s = Object.assign({}, this._stats);
         const r = this._rect();
@@ -104,6 +201,7 @@ class Pointer {
         }
         this._listeners = [];
         this._captureFns = [];
+        this._replayFns = [];
         this._pendingDown = null;
         this._queue = [];
         this._busy = false;
@@ -139,6 +237,22 @@ class Pointer {
         if (fresh && this._syncState === 'connecting') want = 'connecting';
         else if (fresh && this._syncState === 'degraded' && this._role === 'slave') want = 'degraded';
         else if (fresh && (this._busy || this._queue.length)) want = this._replayOverlay();
+
+        // A connecting or degraded lock never holds the screens for long: if the link stays in
+        // that state, the pilot gets the screen back (a stuck state locked a co-pilot out of every
+        // screen once). It locks again only after the link has been live or ended.
+        if (want === 'connecting' || want === 'degraded') {
+            if (!this._blockSince) this._blockSince = Date.now();
+            else if (Date.now() - this._blockSince > Pointer.BLOCK_MAX_MS) {
+                console.log('[FsCopilot] [Pointer] ' + want + ' for ' + Math.round((Date.now() - this._blockSince) / 1000) +
+                    ' s on ' + this.key + ': unlocking the screen');
+                this._blockSince = 0;
+                this._overlayMuted = true;
+                this._overlay.remove();
+                this._endReplayNotice();
+                return;
+            }
+        } else this._blockSince = 0;
 
         if (want) this._overlay.apply(want);
         else this._overlay.remove();
@@ -257,14 +371,15 @@ class Pointer {
         const n = this._normalise(ev);
         if (!n) return;
         if (!this._inside(ev, n)) return;
+        if (this._keys) this._keys.focus();
         this._pendingDown = {
             nx: n.nx, ny: n.ny,
             x: ev.clientX, y: ev.clientY,        // raw, for the pixel thresholds
             lastX: ev.clientX, lastY: ev.clientY,
             at: Date.now(), lastAt: 0,
             button: ev.button,
+            el: this._describe(ev.target),
             travelled: 0,
-            page: this._page(n.nx),
             path: [[0, n.nx, n.ny]]
         };
     }
@@ -309,7 +424,10 @@ class Pointer {
         if (d && d.travelled >= Pointer.DRAG_MIN_PX && d.path.length > 1) {
             const path = d.path.slice();
             path.push([now - d.at, n.nx, n.ny]);
-            this._emit({v: 5, k: 'drag', key: this.key, button: button, gap: gap, page: d.page, path: path});
+            // The pages it started on, like a press: the other side waits for them as well.
+            const drag = {v: 5, k: 'drag', key: this.key, button: button, gap: gap, path: path};
+            if (this._glass) drag.x = this._pages(path[0][1]);
+            this._emit(drag);
             return;
         }
 
@@ -324,19 +442,99 @@ class Pointer {
             hold: held > 1500 ? 1500 : held,
             gap: gap,
             button: button,
-            page: d ? d.page : this._page(from.nx)
+            x: this._glass ? this._pages(from.nx) : (d ? d.el : this._describe(ev.target))
         });
     }
 
-    /* The MFD page under the point, 0 when this display has none. The A350's lower centre screen
-     * is both MFDs side by side, so the half counts too. */
-    _page(nx) {
-        const vars = Pointer.PAGE_VARS[this.key];
-        if (!vars) return 0;
+    /* Where a click was made, so the other side can still land it --------------- */
+
+    /* An MFD is drawn by the aircraft: no elements, but its page is known. The lower centre
+     * screen (DU_A350_4) is both MFDs, captain's on the left half, F/O's on the right: a click
+     * there carries its own half's page only. Elsewhere both pages. */
+    _pages(nx) {
         try {
-            const page = Math.round(SimVar.GetSimVarValue(vars[nx < 0.5 ? 0 : 1], 'number'));
-            return page > 0 && page < 256 ? page : 0;
-        } catch (e) { return 0; }
+            if (/^DU_A380_[123]$/.test(this.key)) return '';     // A380 NDs and SD: no MFD page
+            const p1 = Math.round(SimVar.GetSimVarValue('L:INI_FMC_PAGE1', 'number'));
+            const p2 = Math.round(SimVar.GetSimVarValue('L:INI_FMC_PAGE2', 'number'));
+            if (this.key === 'DU_A350_4' && typeof nx === 'number') return nx < 0.5 ? 'm1:' + p1 : 'm2:' + p2;
+            if (this.key === 'DU_A380_4') return 'm1:' + p1;
+            if (this.key === 'DU_A380_5') return 'm2:' + p2;
+            return 'm:' + p1 + ',' + p2;
+        } catch (e) { return ''; }
+    }
+
+    /* A tablet or OIS element: its path from the screen, and the text and class of the
+     * button (or field) it belongs to. */
+    _clickable(el) {
+        const root = this._instrument;
+        for (let e = el, i = 0; e && e !== root && e.nodeType === 1 && i < 8; e = e.parentElement, i++) {
+            const tag = e.tagName;
+            if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' ||
+                (e.getAttribute && e.getAttribute('role')) || (e.onclick) ||
+                /btn|button|toggle|tab|item|option|select|check|radio|key/i.test(e.className || '')) return e;
+        }
+        return el;
+    }
+
+    _text(el) {
+        const t = (el.value != null && el.tagName === 'INPUT') ? (el.placeholder || el.name || '') : (el.textContent || '');
+        return t.replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+
+    /* An icon has no text: the label next to it (an app's name under its icon) says which. */
+    _label(el) {
+        const root = this._instrument;
+        for (let e = el, i = 0; e && e !== root && e.nodeType === 1 && i < 4; e = e.parentElement, i++) {
+            const t = this._text(e);
+            if (t) return t;
+        }
+        return '';
+    }
+
+    _cls(el) { return (typeof el.className === 'string' ? el.className : '').replace(/\s+/g, ' ').trim().slice(0, 80); }
+
+    _describe(target) {
+        try {
+            const root = this._instrument;
+            if (!target || target.nodeType !== 1 || !root || typeof root.contains !== 'function' || !root.contains(target)) return '';
+            const el = this._clickable(target);
+            const path = [];
+            for (let e = el; e && e !== root && e.parentElement && path.length < 40; e = e.parentElement) {
+                path.unshift(Array.prototype.indexOf.call(e.parentElement.children, e));
+            }
+            const s = JSON.stringify({p: path, t: this._label(el), c: this._cls(el)});
+            return s.length <= 500 ? s : '';
+        } catch (e) { return ''; }
+    }
+
+    /* The element the other pilot pressed, if the point here is on something else but that
+     * element is on screen with the same text and class. */
+    _retarget(msg, target) {
+        if (this._glass || !msg.x || msg.x.charAt(0) !== '{') return null;
+        let want;
+        try { want = JSON.parse(msg.x); } catch (e) { return null; }
+        if (!want || !want.p) return null;
+        const here = target ? this._clickable(target) : null;
+        if (here && this._label(here) === want.t && this._cls(here) === want.c) return null;   // already on it
+        let el = this._instrument;
+        for (let i = 0; i < want.p.length && el; i++) el = el.children ? el.children[want.p[i]] : null;
+        if (!el || el.nodeType !== 1) return null;
+        if (this._label(el) !== want.t || this._cls(el) !== want.c) return null;
+        if (!want.t && !want.c) return null;   // nothing to check it by
+        const b = el.getBoundingClientRect();
+        if (!b.width || !b.height) return null;
+        const x = Math.round(b.left + b.width / 2), y = Math.round(b.top + b.height / 2);
+        const hit = this._overlay.hitTest(x, y);
+        if (!hit || !(hit === el || el.contains(hit))) return null;
+        this._stats.retargeted = (this._stats.retargeted || 0) + 1;
+        return {target: hit, x: x, y: y};
+    }
+
+    /* An MFD click waits (briefly) for this PC's MFDs to show the pages it was made on. */
+    _pagesMatch(msg) {
+        if (!this._glass || !msg.x || msg.x.charAt(0) !== 'm') return true;
+        const nx = msg.k === 'drag' && msg.path && msg.path.length ? msg.path[0][1] : msg.nx;
+        return this._pages(nx) === msg.x;
     }
 
     _listen(target, type, fn) {
@@ -388,14 +586,14 @@ class Pointer {
                     const go = this._once(() => {
                         this._disarm();
                         this._busy = false;
-                        this._runOnPage(msg);
+                        this._runWhenReady(msg);
                         this._pump();
                     });
                     this._arm(wait + Pointer.REPLAY_DEADMAN_MS, go);
                     setTimeout(go, wait);
                     break;
                 }
-                this._runOnPage(msg);
+                this._runWhenReady(msg);
             }
         } finally {
             this._pumping = false;
@@ -411,37 +609,40 @@ class Pointer {
         return wait > 0 ? wait : 0;
     }
 
-    /* A gesture made on another MFD page waits for this MFD to get there, but not forever. */
-    _runOnPage(msg) {
-        const nx = msg.k === 'drag' ? (msg.path && msg.path[0] ? msg.path[0][1] : 0) : msg.nx;
-        const ready = () => !msg.page || this._page(nx) === msg.page;
-        if (ready()) { this._run(msg); return; }
-
+    /* An MFD click made on another page waits for this MFD to get there (the page follow or
+     * the click before it), up to PAGE_WAIT_MS, then goes anyway. */
+    _runWhenReady(msg) {
+        if (this._pagesMatch(msg)) { this._run(msg); return; }
         this._busy = true;
         const start = Date.now();
-        const go = this._once(() => {
-            clearInterval(timer);
-            this._disarm();
-            if (!ready()) this._stats.pageLate++;
-            this._busy = false;
-            this._run(msg);
-            this._pump();
-        });
-        const timer = setInterval(() => {
-            if (ready() || Date.now() - start >= Pointer.PAGE_WAIT_MS) go();
-        }, Pointer.PAGE_POLL_MS);
-        this._arm(Pointer.PAGE_WAIT_MS + Pointer.REPLAY_DEADMAN_MS, go);
+        const tick = () => {
+            if (this._pagesMatch(msg) || Date.now() - start >= Pointer.PAGE_WAIT_MS) {
+                if (!this._pagesMatch(msg)) this._stats.pageLate = (this._stats.pageLate || 0) + 1;
+                else this._stats.pageWaited = (this._stats.pageWaited || 0) + 1;
+                this._busy = false;
+                this._run(msg);
+                this._pump();
+                return;
+            }
+            setTimeout(tick, 100);
+        };
+        setTimeout(tick, 100);
     }
 
     _run(msg) {
         this._busy = true;
+        for (let i = 0; i < this._replayFns.length; i++) {
+            try { this._replayFns[i](msg); } catch (e) { /* a bad consumer must not break replay */ }
+        }
         const done = this._once(() => {
             this._disarm();
             this._busy = false;
             this._lastReplayEnd = Date.now();
             this._pump();
         });
-        const expect = msg.k === 'drag' ? this._replayDrag(msg, done) : this._replayPress(msg, done);
+        const expect = Pointer.isKey(msg) ? this._replayKey(msg, done)
+            : Pointer.isText(msg) ? this._replayText(msg, done)
+            : msg.k === 'drag' ? this._replayDrag(msg, done) : this._replayPress(msg, done);
         if (expect < 0) { done(); return; }   // nothing to hit: nothing to wait for
         if (!this._busy) return;              // finished synchronously
         this._arm(expect + Pointer.REPLAY_DEADMAN_MS, done);
@@ -479,47 +680,83 @@ class Pointer {
         const r = this._rect();
         if (!r.width || !r.height) { this._stats.missed++; return -1; }
 
-        const x = Math.round(r.left + msg.nx * r.width);
-        const y = Math.round(r.top + msg.ny * r.height);
+        let x = Math.round(r.left + msg.nx * r.width);
+        let y = Math.round(r.top + msg.ny * r.height);
         const ux = msg.ux == null ? msg.nx : msg.ux;
         const uy = msg.uy == null ? msg.ny : msg.uy;
-        const x2 = Math.round(r.left + ux * r.width);
-        const y2 = Math.round(r.top + uy * r.height);
 
-        const target = this._overlay.hitTest(x, y);
+        let target = this._overlay.hitTest(x, y);
+        let x2 = Math.round(r.left + ux * r.width);
+        let y2 = Math.round(r.top + uy * r.height);
+        const moved = this._retarget(msg, target);
+        if (moved) { target = moved.target; x = moved.x; y = moved.y; x2 = moved.x; y2 = moved.y; }
         if (!target) { this._stats.missed++; return -1; }
+
+        if (this._glass) return this._replayGlassPress(msg, target, x, y, x2, y2, done);
+
+        this._fire(target, 'mousedown', x, y, 1, msg.button);
 
         const finish = () => {
             const upTarget = this._overlay.hitTest(x2, y2) || target;
             this._fire(upTarget, 'mouseup', x2, y2, 0, msg.button);
             this._fire(upTarget, 'click', x2, y2, 0, msg.button);
             this._stats.replayed++;
-            if (this._glass) setTimeout(done, Pointer.GLASS_STEP_MS);
-            else done();
+            done();
         };
-
-        // Hover, press, release: each step gets its own sim frames, or the display merges them.
-        if (this._glass) {
-            const hold = Math.max(msg.hold || 0, Pointer.GLASS_HOLD_MS);
-            this._fire(target, 'mousemove', x, y, 0, 0);
-            setTimeout(() => {
-                this._fire(target, 'mousedown', x, y, 1, msg.button);
-                setTimeout(() => {
-                    if (x2 !== x || y2 !== y) {
-                        this._fire(this._overlay.hitTest(x2, y2) || target, 'mousemove', x2, y2, 1, msg.button);
-                    }
-                    finish();
-                }, hold);
-            }, Pointer.GLASS_STEP_MS);
-            return hold + 2 * Pointer.GLASS_STEP_MS;
-        }
-
-        this._fire(target, 'mousedown', x, y, 1, msg.button);
 
         // The hold duration is kept, because panels read it (hold-to-reset and similar).
         if (msg.hold && msg.hold > 40) { setTimeout(finish, msg.hold); return msg.hold; }
         finish();
         return 0;
+    }
+
+    /* The A380 takes a click where it is told, but the simulator passes input only to the display the
+     * mouse is on. So the display is told that a mouse entered, and that it left again, unless this
+     * PC's own mouse is on it. The A350 does not need this. */
+    _needsEnter() { return /^DU_A380_/.test(this.key); }
+
+    _canvas(el) {
+        for (let e = el, i = 0; e && e.nodeType === 1 && i < 8; e = e.parentElement, i++) {
+            if (/^wasm-sim-canvas$/i.test(e.tagName)) return e;
+        }
+        return el;
+    }
+
+    _enter(target, x, y) {
+        if (!this._needsEnter()) return;
+        this._fire(target, 'mouseover', x, y, 0, 0);
+        this._edge(target, 'mouseenter', x, y);
+    }
+
+    _leave(target, x, y) {
+        if (this._needsEnter() && !this._hover) this._edge(target, 'mouseleave', x, y);
+    }
+
+    /* Enter and leave do not bubble, so they go straight to the element that listens for them. */
+    _edge(target, type, x, y) {
+        const ev = new MouseEvent(type, {bubbles: false, cancelable: false, view: window, clientX: x, clientY: y});
+        ev.selfEmit = true;
+        this._canvas(target).dispatchEvent(ev);
+    }
+
+    /* Hover, press, release, settle: each step gets its own sim frames, or the display can
+     * merge a fast burst into fewer clicks. */
+    _replayGlassPress(msg, target, x, y, x2, y2, done) {
+        const hold = Math.max(msg.hold || 0, Pointer.GLASS_HOLD_MS);
+        this._enter(target, x, y);
+        this._fire(target, 'mousemove', x, y, 0, 0);
+        setTimeout(() => {
+            this._fire(target, 'mousedown', x, y, 1, msg.button);
+            setTimeout(() => {
+                const up = this._overlay.hitTest(x2, y2) || target;
+                if (x2 !== x || y2 !== y) this._fire(up, 'mousemove', x2, y2, 1, 0);
+                this._fire(up, 'mouseup', x2, y2, 0, msg.button);
+                this._fire(up, 'click', x2, y2, 0, msg.button);
+                this._stats.replayed++;
+                setTimeout(() => { this._leave(target, x2, y2); done(); }, Pointer.GLASS_STEP_MS);
+            }, hold);
+        }, Pointer.GLASS_STEP_MS);
+        return hold + 2 * Pointer.GLASS_STEP_MS;
     }
 
     /* No click at the end: a pan that ends on another element must not also select it. */
@@ -539,14 +776,12 @@ class Pointer {
         const start = this._overlay.hitTest(first.x, first.y);
         if (!start) { this._stats.missed++; return -1; }
 
+        if (this._glass) this._enter(start, first.x, first.y);
+        if (this._glass) this._fire(start, 'mousemove', first.x, first.y, 0, 0);
+        this._fire(start, 'mousedown', first.x, first.y, 1, msg.button);
+
         // Scheduled from the gesture start rather than chained, so timer delays don't add up.
         let elapsed = 0;
-        const press = () => this._fire(start, 'mousedown', first.x, first.y, 1, msg.button);
-        if (this._glass) {
-            this._fire(start, 'mousemove', first.x, first.y, 0, 0);
-            elapsed = Pointer.GLASS_STEP_MS;
-            setTimeout(press, elapsed);
-        } else press();
         let prev = 0;
         for (let i = 1; i < pts.length; i++) {
             let step = pts[i][0] - prev;
@@ -561,8 +796,10 @@ class Pointer {
                     const target = this._overlay.hitTest(p.x, p.y) || start;
                     if (isLast) {
                         this._fire(target, 'mouseup', p.x, p.y, 0, msg.button);
+                        // A Wasm display is one element, so the browser always clicked here too.
+                        if (this._glass) this._fire(target, 'click', p.x, p.y, 0, msg.button);
                         this._stats.replayed++;
-                        if (this._glass) setTimeout(done, Pointer.GLASS_STEP_MS);
+                        if (this._glass) setTimeout(() => { this._leave(start, p.x, p.y); done(); }, Pointer.GLASS_STEP_MS);
                         else done();
                     } else {
                         this._fire(target, 'mousemove', p.x, p.y, 1, msg.button);
@@ -571,7 +808,7 @@ class Pointer {
             })(i, elapsed, i === pts.length - 1);
         }
 
-        return elapsed + (this._glass ? Pointer.GLASS_STEP_MS : 0);
+        return elapsed;
     }
 }
 
@@ -587,15 +824,16 @@ Pointer.REPLAY_DEADMAN_MS = 3000; // past a gesture's expected end, release the 
 // One gesture fits underneath: a full drag replays in ~8 s, and one that stalls is released
 // by the deadman around 11. Past this the block is a backlog, which nothing bounds.
 Pointer.REPLAY_NOTICE_MS = 12000;
-Pointer.GLASS_STEP_MS = 50;     // glass: hover before a press, rest after a release
-Pointer.GLASS_HOLD_MS = 60;     // glass: shortest press it reliably sees
-Pointer.PAGE_WAIT_MS = 2500;    // longest a gesture waits for the MFD page it was made on
-Pointer.PAGE_POLL_MS = 100;
-// Page variable of the left and right half of each MFD, by glass key (screens.yaml).
-Pointer.PAGE_VARS = {
-    'DU_A380#7': ['L:INI_FMC_PAGE1', 'L:INI_FMC_PAGE1'],
-    'DU_A380#8': ['L:INI_FMC_PAGE2', 'L:INI_FMC_PAGE2'],
-    'DU_A350#4': ['L:INI_FMC_PAGE1', 'L:INI_FMC_PAGE2']
-};
+Pointer.KEY_BUTTON = 240;       // marks a typed key, see captureKey
+Pointer.TEXT_BUTTON = 243;      // marks a key typed into a tablet field, see captureText
+Pointer.TEXT_STEP_MS = 30;
+// Same order as App.Keys in A350Keys: both are the wire format.
+Pointer.KEY_NAMES = ('0 1 2 3 4 5 6 7 8 9 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z ' +
+    'SPACE BACKSPACE CLR ENTER ESC UP DOWN LEFT RIGHT PLUS MINUS SLASH DECIMAL').split(' ');
+Pointer.KEY_CHARS = {SPACE: ' ', PLUS: '+', MINUS: '-', SLASH: '/', DECIMAL: '.'};
+Pointer.PAGE_WAIT_MS = 2500;    // longest an MFD click waits for the page it was made on
+Pointer.GLASS_STEP_MS = 50;     // hover before a press, and rest after a release
+Pointer.GLASS_HOLD_MS = 60;     // shortest press a Wasm display is given
 Pointer.STATE_DEADMAN_MS = 8000;
+Pointer.BLOCK_MAX_MS = 15000;    // longest a connecting/degraded lock may hold a screen
 Pointer.LOST_LINGER_MS = 10000;  // how long the red warning stands before retracting itself

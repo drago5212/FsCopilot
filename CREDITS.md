@@ -63,6 +63,17 @@ NVDA.
 - **Why:** before this, the server was fixed in the code and a peer ID changed every run, so your
   crew had to learn a new code every flight.
 
+### Simon3852
+
+- **Who:** author of the iniBuilds A380 profile, shared on the FS Copilot Discord on 23 September
+  2026 (the post `Definitions/inibuilds-a380.yaml` links to).
+- **What:** the iniBuilds A380 profile (`Definitions/inibuilds-a380.yaml`): almost all switches and
+  buttons, the OANS, the EFBs, and the five touch screens (both NDs, both MFDs and the SD), tested
+  thoroughly with xray447's display sync.
+- **How:** unchanged here apart from the parking brake and the list of its five displays (see
+  Drago5212).
+- **Why:** without it there would be no iniBuilds A380 to fly together.
+
 ### SamiSaleh98
 
 - **Who:** [SamiSaleh98/FsCopilot](https://github.com/SamiSaleh98/FsCopilot), branch
@@ -115,34 +126,53 @@ NVDA.
 ### Drago5212
 
 - **Who:** [Drago5212/FsCopilot](https://github.com/Drago5212/FsCopilot), the fork these changes
-  were made in, on top of francescotissera1211's 1.5.0.
+  were made in, on top of francescotissera1211's 1.5.0. Written with help from Claude, an AI
+  assistant by Anthropic.
 - **What:**
-  - presses and drags on the iniBuilds A380's displays sent as whole gestures (`gestures: true` in
-    `Definitions/screens.yaml`), with **Peer press** and **Peer drag** in the Develop window to test
-    them alone;
+  - Lejoueur295's A350 build merged into this one, so the iniBuilds A350 and A380 run in one app;
+  - the iniBuilds A380's five displays on that build's click queue (`pointer:` in its profile), and
+    its parking brake sent only when the two aircraft differ;
+  - **Peer press** and **Peer drag** in the Develop window, to test the click queue alone;
   - the FlyByWire A380 profile fixes: shared displays, standby frequencies, door 4R and the hydraulic
     pump disconnects;
-  - bringing Lejoueur295's A350 v2.0.0 profile and click handling into this build;
-  - the GitHub Actions fix for unpacking the bridge.
-- **How:** the gestures reuse xiprox's pointer sync, on the displays xray447's screen sync finds.
+  - the GitHub Actions fixes: unpacking the bridge, and building A350Keys next to the app.
+- **How:** the first version sent the A380's presses and drags as whole gestures over xiprox's
+  pointer sync; Lejoueur295's click queue does the same, in order and page-aware, so it replaced it.
 - **Why:** over a real internet connection, live mouse events cut drags short and lost clicks.
 
 ### Lejoueur295
 
 - **Who:** author of an unofficial FS Copilot 1.5.0 build for the iniBuilds A350 v2.0.0 (build 35,
-  December 2026), shared on the FS Copilot Discord. Written with help from Claude, as its notes say.
+  December 2026), shared on the FS Copilot Discord, and who shared its source. Written with help
+  from Claude, as its notes say.
 - **What:**
   - the A350 v2.0.0 profile (`Definitions/A350.yaml`) and the order of its displays in `screens.yaml`;
-  - the click timing for WASM displays (hover, press and release each get their own sim frames);
-  - making a click wait for the MFD page it was made on;
-  - sending the parking brake only when the two aircraft differ;
-  - telling the A350's two OIS pages apart.
-- **How:** rewritten to fit this build's gesture path, except the profile, which is the original minus
-  the entries that need that build's app.
-- **Left out:** dual input and shared typing (the A350Keys helper, whose source isn't in the package),
-  the 30-second repair, session-only options and wear.
-- **Why:** the older A350 profile was made for the aircraft before v2, and fast clicks can be missed
-  by WASM displays.
+  - the click queue for the glass displays: presses and drags replayed in order, an MFD one on the
+    page it was made on;
+  - A350Keys: dual input and shared keyboard typing;
+  - the iniBuilds A380 side of the click queue: the mouse enter that lets a replayed click reach its
+    display, each MFD waiting for its own pilot's page, the A380's own cursor for the other pilot,
+    and hiding the frozen second cursor; A380 dual input and tablet typing in A350Keys (left out of
+    this build until tested, see below);
+  - GSX, iniBuilds jetway and BeyondATC CPDLC sharing, ATC voice from both seats, the 30-second
+    check, session-only options, the seat and build check, and the position following the pilot
+    flying.
+- **How:** taken as it is, with one change: the A380 stays out of dual input until A350Keys is
+  built with it (`-p:Public=true` leaves it out). The WASM module 1.2.2 is that build's own binary,
+  kept in `FsCopilot.Bridge/PackageSources/Modules/` with its source, because GitHub's build has no
+  MSFS SDK; its only change is that the aircraft carries on along its path for up to 0.8 s when the
+  PC in control stalls. Shared here with Lejoueur295's permission.
+- **Why:** the older A350 profile was made for the aircraft before v2, and that build already does
+  what this fork set out to do for the A380.
+
+### Hurfi
+
+- **Who:** author of a GSX integration in an FS Copilot test build for the A320, shared on the FS
+  Copilot Discord.
+- **What:** the GSX service sharing (`FsCopilot/Simulation/GsxSync.cs`) is based on it, as
+  Lejoueur295's release notes say.
+- **How:** reached this build through Lejoueur295's A350 build.
+- **Why:** GSX services started by one pilot now start for the other too.
 
 ### LocatedInSpace
 

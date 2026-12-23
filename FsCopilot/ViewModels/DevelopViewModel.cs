@@ -266,23 +266,23 @@ public class DevelopViewModel : ReactiveObject, IDisposable
         // by the bridge and pushes the shared list back, so the bridge reports mouse moves.
         var screenSync = new ScreenSync(sim).DisposeWith(_d);
 
-        // Gesture path (screens.yaml "gestures: true"), testable without a peer: the glass panels get
-        // their keys like in a session, the link is reported live so nothing is locked, and the two
-        // buttons below hand the panel a gesture as if it had come from the other pilot.
-        IReadOnlyDictionary<string, string> gestureKeys = new Dictionary<string, string>();
-        screenSync.Gestures
-            .Subscribe(map =>
+        // Click queue, testable without a peer: the numbered displays (DU_A380_n, DU_A350_n) get their
+        // keys like in a session, the link is reported live so nothing is locked, and the two buttons
+        // below hand a panel a press or drag as if it had come from the other pilot.
+        string[] shared = [];
+        screenSync.Shared
+            .Subscribe(list =>
             {
-                gestureKeys = map;
-                panels.Configure(map.Values.ToArray(), map);
+                shared = list;
+                panels.Configure(list.Select(a => ScreenSync.NumberedKey(a, list)).OfType<string>().ToArray());
                 panels.SetSync(SyncState.Live, true);
             })
             .DisposeWith(_d);
 
         string? GestureKey()
         {
-            if (SelectedScreen is { } screen && gestureKeys.TryGetValue(screen, out var key)) return key;
-            Log.Warning("[Develop] {Screen} is not on the gesture path (screens.yaml gestures: true, and Info first)",
+            if (SelectedScreen is { } screen && ScreenSync.NumberedKey(screen, shared) is { } key) return key;
+            Log.Warning("[Develop] {Screen} has no click queue key (an A350 or A380 display, and Info first)",
                 SelectedScreen ?? "(no screen)");
             return null;
         }

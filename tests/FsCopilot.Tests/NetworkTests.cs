@@ -1,3 +1,4 @@
+using FsCopilot.Connection;
 namespace FsCopilot.Tests;
 
 using System.Net;
@@ -135,4 +136,21 @@ public class ConnectionModeTests
     [InlineData("nonsense", "Automatic")]
     public void A_saved_mode_reads_back_as_a_known_one(string? saved, string expected) =>
         Assert.Equal(expected, ConnectionModes.Normalize(saved));
+}
+
+public class CommandLengthTests
+{
+    [Fact]
+    public void A_short_command_is_sent_as_it_is() =>
+        Assert.Equal(["1 (>L:X)"], SimClient.Pieces("1 (>L:X)"));
+
+    [Fact]
+    public void A_long_command_is_split_between_its_blocks()
+    {
+        var blocks = Enumerable.Range(1, 15).Select(n => $"(L:LIGHT) (L:INI_ECAM_ACTIVE_PAGE) {n} == and if{{ 1 (>L:PUSH_ECAM_{n}) }}").ToList();
+        var pieces = SimClient.Pieces(string.Join(' ', blocks));
+        Assert.True(pieces.Count > 1);
+        Assert.All(pieces, p => Assert.True(p.Length <= SimClient.MaxCommand));
+        Assert.Equal(string.Join(' ', blocks), string.Join(' ', pieces));
+    }
 }

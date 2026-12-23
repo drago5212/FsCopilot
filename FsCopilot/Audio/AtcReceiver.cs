@@ -16,11 +16,14 @@ public sealed class AtcReceiver : IDisposable
     private readonly Lock _lock = new();
     private AtcPlayer? _player;
     private volatile string? _host;
+    private readonly RadioVolume _radio;
 
-    public AtcReceiver(INetwork net, ShareSwitch share, Settings settings)
+    public AtcReceiver(INetwork net, ShareSwitch share, Settings settings, RadioVolume radio)
     {
         _share = share;
         _settings = settings;
+        _radio = radio;
+        radio.Changed += () => { lock (_lock) if (_player is { } p) p.Volume = Level; };
 
         _d.Add(share.Host(ShareSwitch.Feature.Atc)
             .Subscribe(host =>
@@ -34,7 +37,7 @@ public sealed class AtcReceiver : IDisposable
                     _player = null;
                     if (foreign is null) { Log.Information("[Atc] Not receiving"); return; }
                     Log.Information("[Atc] Receiving from {Host}", foreign);
-                    _player = new AtcPlayer { Volume = (float)settings.AtcVolume, Muted = settings.AtcMuted };
+                    _player = new AtcPlayer { Volume = Level, Muted = settings.AtcMuted };
                 }
             }));
 
@@ -47,6 +50,9 @@ public sealed class AtcReceiver : IDisposable
 
     public bool Receiving => _host is not null;
 
+    /// <summary>This pilot's slider, times their radio panel's share (A350).</summary>
+    private float Level => (float)_settings.AtcVolume * _radio.Factor;
+
     public double Volume
     {
         get => _settings.AtcVolume;
@@ -54,7 +60,7 @@ public sealed class AtcReceiver : IDisposable
         {
             _settings.AtcVolume = Math.Clamp(value, 0, 1);
             _settings.Save();
-            lock (_lock) if (_player is { } p) p.Volume = (float)_settings.AtcVolume;
+            lock (_lock) if (_player is { } p) p.Volume = Level;
         }
     }
 

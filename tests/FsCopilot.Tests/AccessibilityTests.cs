@@ -68,6 +68,8 @@ public class SpokenTextTests
     [Fact]
     public void An_onboard_row_names_the_pilot_and_keeps_the_changing_figures_in_its_description()
     {
+        // The figures follow the PC's language ("0,0%" in French): the expected text is English.
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         var item = new ConnectionItem("ABCD1234");
         item.Update("Alpha", 87, 0f, isDirect: false);
         Assert.Equal("Alpha, A B C D 1 2 3 4, relay, excellent", item.Description);
@@ -120,36 +122,33 @@ public class ProfileTests
         Assert.Empty(problems);
     }
 
-    [Theory]
-    [InlineData("inibuilds-a380", "A:BRAKE PARKING POSITION")]
-    [InlineData("A350", "B:AIRLINER_PARK_BRK_PARKING_BRAKE")]
-    public void The_parking_brake_is_only_sent_when_the_two_aircraft_differ(string profile, string name)
+    [Fact]
+    public void The_a380_parking_brake_is_only_sent_when_the_two_aircraft_differ()
     {
-        var brake = Simulation.Definitions.Load(profile).Single(d => d.Get == name);
+        var brake = Simulation.Definitions.Load("inibuilds-a380").Single(d => d.Get == "A:BRAKE PARKING POSITION");
         Assert.Equal(string.Empty, brake.Set(1.0, 1.0));
         Assert.Equal(string.Empty, brake.Set(0.0, 0.0));
         Assert.NotEqual(string.Empty, brake.Set(1.0, 0.0));
         Assert.NotEqual(string.Empty, brake.Set(0.0, 1.0));
     }
 
-    [Fact]
-    public void Every_a350_expression_evaluates()
+    [Theory]
+    [InlineData("inibuilds-a380", "DU_A380", 5)]
+    [InlineData("A350", "DU_A350", 6)]
+    public void Every_glass_display_is_in_the_click_queue(string aircraft, string family, int count)
     {
-        foreach (var def in Simulation.Definitions.Load("A350").Where(d => d.Shared))
-        {
-            var sent = new[] { def.Set(1.0, 0.0), def.Set(0.0, 1.0) };
-            Assert.True(sent.Any(s => s.Contains("(>")), def.Get);
-            Assert.All(sent, s => Assert.True(s.Length < 512, def.Get));
-        }
+        Assert.Equal(count, Simulation.Screens.Load(aircraft).Items.Count);
+        var keys = Enumerable.Range(1, count).Select(n => $"{family}_{n}");
+        Assert.Equal(keys, Simulation.Definitions.Load(aircraft).Pointer.Where(p => p.StartsWith(family)));
     }
 
-    [Theory]
-    [InlineData("inibuilds-a380", 5)]
-    [InlineData("A350", 6)]
-    public void The_glass_displays_are_on_the_gesture_path(string aircraft, int count)
+    [Fact]
+    public void A_numbered_display_takes_its_place_in_the_shared_list()
     {
-        var screens = Simulation.Screens.Load(aircraft);
-        Assert.True(screens.Gestures);
-        Assert.Equal(count, screens.Items.Count);
+        string[] shared = ["VCockpit28:WasmInstrument:DU", "VCockpit30:WasmInstrument:DU", "VCockpit32:WasmInstrument:DU",
+            "VCockpit34:WasmInstrument:DU", "VCockpit35:WasmInstrument:DU"];
+        Assert.Equal("DU_A380_4", Simulation.ScreenSync.NumberedKey("VCockpit34:WasmInstrument:DU", shared));
+        Assert.Null(Simulation.ScreenSync.NumberedKey("VCockpit34:WasmInstrument:DU", shared[..4]));
+        Assert.Null(Simulation.ScreenSync.NumberedKey("VCockpit40:WasmInstrument:DU", shared));
     }
 }

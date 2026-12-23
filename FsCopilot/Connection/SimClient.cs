@@ -10,7 +10,7 @@ using Microsoft.FlightSimulator.SimConnect;
 
 public class SimClient : IDisposable
 {
-    public const string WasmVersion = "1.2.1";
+    public const string WasmVersion = "1.2.2";
 
     private static readonly object DefaultHValue = 1;
 
@@ -331,8 +331,37 @@ public class SimClient : IDisposable
     public void Execute(string expression)
     {
         if (string.IsNullOrWhiteSpace(expression)) return;
-        _producer.Post(sim => sim.SetClientData(_exeDefId, _exeDefId, SIMCONNECT_CLIENT_DATA_SET_FLAG.DEFAULT, 0,
-            new StrMsg { Msg = expression }));
+        foreach (var piece in Pieces(expression))
+            _producer.Post(sim => sim.SetClientData(_exeDefId, _exeDefId, SIMCONNECT_CLIENT_DATA_SET_FLAG.DEFAULT, 0,
+                new StrMsg { Msg = piece }));
+    }
+
+    /// <summary>The bridge's client data area holds 200 bytes, so a longer command arrives cut off.</summary>
+    internal const int MaxCommand = 199;
+
+    /// <summary>
+    /// Splits a command that is too long for the bridge after its if{ } blocks. The pieces run one
+    /// after the other, so each block must be able to stand on its own.
+    /// </summary>
+    internal static IReadOnlyList<string> Pieces(string expression)
+    {
+        if (expression.Length <= MaxCommand) return [expression];
+        var pieces = new List<string>();
+        var current = string.Empty;
+        foreach (var block in expression.Split("} ", StringSplitOptions.RemoveEmptyEntries)
+                     .Select(b => b.TrimEnd().EndsWith('}') || !b.Contains('{') ? b.Trim() : b.Trim() + " }"))
+        {
+            if (current.Length > 0 && current.Length + 1 + block.Length > MaxCommand)
+            {
+                pieces.Add(current);
+                current = string.Empty;
+            }
+            current = current.Length == 0 ? block : current + " " + block;
+        }
+        if (current.Length > 0) pieces.Add(current);
+        if (pieces.Any(x => x.Length > MaxCommand))
+            Log.Warning("[SimConnect] Command too long for the bridge, it will be cut off: {Command}", expression);
+        return pieces;
     }
 
     public void Set(string name, string? sUnits, object[] values)

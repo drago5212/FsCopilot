@@ -76,6 +76,16 @@ template <typename T> class stream_buffer
         return true;
     }
 
+    /// The two newest samples, for carrying motion on past the newest one.
+    bool last_two(const timed_sample<T>*& a, const timed_sample<T>*& b) const
+    {
+        const auto n = buf_.size();
+        if (n < 2) return false;
+        a = &buf_[n - 2];
+        b = &buf_[n - 1];
+        return true;
+    }
+
   private:
     std::deque<timed_sample<T>> buf_;
 

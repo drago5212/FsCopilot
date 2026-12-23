@@ -1,45 +1,31 @@
 # Updated: 2026-12-21
 
-# iniBuilds A350 v2.0.0 (MSFS 2024)
-# By Lejoueur295, from the A350 profile by xiprox (Ihsan Isik). Adapted here from build 35 of
-# Lejoueur295's unofficial A350 build: what needs that build's own app (dual input, the 30 s
-# repair, session options, shared typing) is left out, and the controls follow the pilot in control.
-# NOT YET FLOWN BY TWO PILOTS IN THIS FORM. The displays are set up in screens.yaml.
-# The profile for the A350 before v2 is experimental/A350 v1.yaml.
-
-notes:
-  - "This profile is for the iniBuilds A350 v2.0.0. Both pilots need the same aircraft version."
-  - "Only the pilot in control flies: sidestick, pedals, brakes and thrust are not added together."
-  - "Set the EFB aircraft options the same on both PCs before you connect. They are not shared."
-
+# iniBuilds A350 v2.0.0 (MSFS 2024) - version 2
+# Made by Lejoueur295, from the A350 profile by xiprox (İhsan Işık) in FS Copilot 1.5.0.
+# Needs the unofficial FS Copilot A350 build 35 or later (dual input, result checks, cursors).
+# Both pilots need the same aircraft version and the same copy of this file.
 pointer:
   - iniEfbA350
   - iniEfbA350V2_1
   - iniEfbA350V2_2
   - iniFAPA350
+  - DU_A350_1
+  - DU_A350_2
+  - DU_A350_3
+  - DU_A350_4
+  - DU_A350_5
+  - DU_A350_6
 
 include:
   - modules/FSDT_GSX.yaml
   - modules/fuel.yaml
 
 master:
-  # ── Flight controls and thrust ────────────────────────────────────────────
-  - get: L:LEFT_BRAKE_PEDAL_INPUT, Number
-    set: "`${value * 32768 - 16384} (>K:AXIS_LEFT_BRAKE_SET)`"
-  - get: L:RIGHT_BRAKE_PEDAL_INPUT, Number
-    set: "`${value * 32768 - 16384} (>K:AXIS_RIGHT_BRAKE_SET)`"
-  - get: L:INI_SIDESTICK1_POSITION_X, Number
-    set: "`${value * -16384} (>K:AXIS_AILERONS_SET)`"
-  - get: L:INI_SIDESTICK1_POSITION_Y, Number
-    set: "`${value * -16384} (>K:AXIS_ELEVATOR_SET)`"
-  - get: L:INI_RUDDER_PEDAL_POSITION, Number
-    set: "`${value * -16384} (>K:AXIS_RUDDER_SET)`"
-  - get: L:INI_AUTOTHRUST_TLA:1
-    set: (>L:INI_TLA1_REQUEST)
-  - get: L:INI_AUTOTHRUST_TLA:2
-    set: (>L:INI_TLA2_REQUEST)
+  # ═══ PILOT IN CONTROL ONLY ════════════════════════════════════════════════
 
   # ── Pitch trim ────────────────────────────────────────────────────────────
+  # Stick, pedals, tiller and toe brakes are not here: A350Keys on each PC sends
+  # its pilot's inputs and gives both aircraft the sum.
   - get: A:ELEVATOR TRIM PCT, Percent scaler 16k
     set: (>K:ELEVATOR_TRIM_SET)
 
@@ -67,11 +53,452 @@ master:
   - get: A:PAYLOAD STATION WEIGHT:14, Pounds
   - get: A:PAYLOAD STATION WEIGHT:15, Pounds
 
+  # ═══ HOST'S AIRCRAFT OPTIONS (SESSION ONLY) ═══════════════════════════════
+  # The pilot in control's EFB options, used for the session. Each PC keeps its
+  # own value and puts it back when the session ends; the EFB's saved settings
+  # are never changed. Volumes, calibration, accounts and tokens stay personal.
+
+  # ── Airframe and equipment ────────────────────────────────────────────────
+  - get: L:INI_OPTION_WINGLET_SHORT, Number # SHORT WINGLETS
+    session: true
+  - get: L:INI_OPTION_WINGLET_LONG, Number # LONG WINGLETS
+    session: true
+  - get: L:INI_OPTION_FUEL_JETTISON, Number # FUEL JETTISON
+    session: true
+  - get: L:INI_OPTION_ISIS, Number # ISIS
+    session: true
+  - get: L:INI_OPTION_FO_ISIS, Number # F/O ISIS
+    session: true
+  - get: L:INI_IS_HUD, Number # HUD
+    session: true
+  - get: L:INI_OPTION_EIS1_PVI, Number # PVI
+    session: true
+  - get: L:INI_OPTION_ICE_DETECTORS, Number # ICE DETECTORS
+    session: true
+  - get: L:INI_OPTION_DISPLAY_OLD, Number # OLD DISPLAYS
+    session: true
+  - get: L:INI_OPTION_ADF, Number # ADF
+    session: true
+  - get: L:INI_OPTION_SATCOM, Number # SATCOM
+    session: true
+  - get: L:INI_OPTION_TAXI_CAM, Number # TAXI CAMERA
+    session: true
+  - get: L:INI_OPTION_Wing_Taxi_Cam, Number # WING TAXI CAMERA
+    session: true
+  - get: L:INI_OPTION_HOOKS, Number # HOOKS
+    session: true
+  - get: L:INI_OPTION_NOSE_PROBE, Number # NOSE PROBE
+    session: true
+  - get: L:INI_BATTERY_OPTION, Number # BATTERIES
+    session: true
+  - get: L:INI_OPTION_BATTERY_EXHAUST, Number # BATTERY EXHAUST
+    session: true
+  - get: L:INI_OPTION_SUPP_COOLING_INLET, Number # SUPP COOLING INLET
+    session: true
+  - get: L:INI_OPTION_SUPP_COOLING_3, Number # SUPP COOLING 3
+    session: true
+  - get: L:INI_OPTION_SUPP_COOLING_4, Number # SUPP COOLING 4
+    session: true
+  - get: L:INI_OPTION_LAV_VENT, Number # LAV VENT
+    session: true
+  - get: L:INI_OPTION_LIGHT_LED_HID, Number # LED/HID LIGHTS
+    session: true
+  - get: L:INI_OPTION_WHICKS_DYNAMIC, Number # DYNAMIC WICKS
+    session: true
+  - get: L:INI_OPTION_WHICKS_STATIC, Number # STATIC WICKS
+    session: true
+  - get: L:INI_OPTION_BRAKE_FANS, Number # BRAKE FANS
+    session: true
+  - get: L:INI_OPTION_MAINTENANCE, Number # MAINTENANCE
+    session: true
+  - get: L:INI_MAINT_SETTING, Number # MAINTENANCE SETTING
+    session: true
+
+  # ── Systems and automation ────────────────────────────────────────────────
+  - get: L:INI_IRS_ALIGNMENT_TIME, Number # IRS ALIGN TIME
+    session: true
+  - get: L:INI_LINKED_INSTRUMENTS, Number # LINKED INSTRUMENTS
+    session: true
+  - get: L:INI_ACCEL_HEIGHT_OPTIONS, Number # THR RED / ACC ALT
+    session: true
+  - get: L:INI_NSW_SETTING, Number # RUDDER CONTROLS TILLER
+    session: true
+  - get: L:INIB_AUTO_TILLER_DISCONNECT, Number # AUTO TILLER
+    session: true
+  - get: L:INI_AUTO_DEROTATE, Number # AUTO DEROTATE
+    session: true
+  - get: L:INI_AUTO_GPU_DISCONNECT, Number # AUTO GPU DISCONNECT
+    session: true
+  - get: L:INI_CHOCKS_ENABLED, Number # CHOCKS
+    session: true
+  - get: L:INI_AUTO_INSERT_STEP_CLIMBS, Number # AUTO INSERT STEP CLIMBS
+    session: true
+  - get: L:INI_AUTO_STEP_CLIMB_ENABLED, Number # AUTO STEP CLIMB
+    session: true
+  - get: L:INI_AUTO_IMPORT_WINDS, Number # AUTO IMPORT WINDS
+    session: true
+  - get: L:INI_OPTION_COMPANY_FPLN_DELAY_INSTANT, Number # COMPANY F-PLN INSTANT
+    session: true
+  - get: L:INI_GPS_JAMMING, Number # REAL-WORLD GPS JAMMING
+    session: true
+  - get: L:INI_IS_METRIC, Number # KG / LB
+    session: true
+  # SayIntentions is not copied: the other aircraft would need the pilot's own SayIntentions key.
+  - get: L:INI_CPDLC_SOURCE, Number # CPDLC: 0 HOPPIE, 1 SAYINTENTIONS, 2 BEYONDATC
+    session: true
+    set: "value == 1 ? '' : `${value} (>L:INI_CPDLC_SOURCE)`"
+
+  # ── Flight management and simulation ──────────────────────
+  # Both FMSs must compute alike: the same LNAV/VNAV, nav data and MCDU options.
+  - get: L:INI_EXPERIMENTAL_LNAV, Number # EXPERIMENTAL LNAV
+    session: true
+  - get: L:INI_EXPERIMENTAL_VNAV_CLB, Number # EXPERIMENTAL VNAV CLIMB
+    session: true
+  - get: L:INI_NAVDATA_OPTION, Number # NAV DATA
+    session: true
+  - get: L:INI_MCDU_OPTION, Number # MCDU
+    session: true
+  - get: L:INI_REALISTIC_ND_DRAWING, Number # REALISTIC ND DRAWING
+    session: true
+  - get: L:INI_PAUSE_AT_TOD_ENABLED, Number # PAUSE AT T/D
+    session: true
+  - get: L:INI_PAUSE_AT_TOD_DISTANCE, Number # PAUSE AT T/D DISTANCE
+    session: true
+  - get: L:INI_GSX_INTEG_ENABLED, Number # GSX INTEGRATION
+    session: true
+  - get: L:INI_OPTION_MAINTENANCE_PERSISTENCE, Number # MAINTENANCE PERSISTENCE
+    session: true
+  - get: L:INI_OPTION_SIM_RATE_POPUP, Number # SIM RATE POPUP
+    session: true
+
+  # ── RAAS and printer ──────────────────────────────────────────────────────
+  - get: L:INI_RAAS_VISUAL_ALERTS_ENABLED, Number # RAAS VISUAL ALERTS
+    session: true
+  - get: L:INI_RAAS_ON_RUNWAY_ENABLED, Number # RAAS ON RUNWAY
+    session: true
+  - get: L:INI_RAAS_APPROACHING_ENABLED, Number # RAAS APPROACHING
+    session: true
+  - get: L:INI_RAAS_ON_TAXIWAY_ENABLED, Number # RAAS ON TAXIWAY
+    session: true
+  - get: L:INI_PRINTER_AUTOPRINT_FPLAN_INIT, Number # AUTO PRINT F-PLN
+    session: true
+  - get: L:INI_PRINTER_AUTOPRINT_TODATA, Number # AUTO PRINT T.O. DATA
+    session: true
+
+
+  # ── Wear (session only) ───────────────────────────────────────────────────
+  # The pilot in control's tyre and brake wear and dirt. Hydraulic reservoirs, water,
+  # batteries and APU oil/hours are recalculated by the aircraft and cannot be copied.
+  - get: L:INI_DIRT_LEVEL, Number # DIRT
+    session: true
+  - get: L:INI_TIRE0_NG_WEAR, Number # NOSE TYRE 1
+    session: true
+  - get: L:INI_TIRE1_NG_WEAR, Number # NOSE TYRE 2
+    session: true
+  - get: L:INI_TIRE0_WEAR, Number # MAIN TYRE 1
+    session: true
+  - get: L:INI_TIRE1_WEAR, Number # MAIN TYRE 2
+    session: true
+  - get: L:INI_TIRE2_WEAR, Number # MAIN TYRE 3
+    session: true
+  - get: L:INI_TIRE3_WEAR, Number # MAIN TYRE 4
+    session: true
+  - get: L:INI_TIRE4_WEAR, Number # MAIN TYRE 5
+    session: true
+  - get: L:INI_TIRE5_WEAR, Number # MAIN TYRE 6
+    session: true
+  - get: L:INI_TIRE6_WEAR, Number # MAIN TYRE 7
+    session: true
+  - get: L:INI_TIRE7_WEAR, Number # MAIN TYRE 8
+    session: true
+  - get: L:INI_TIRE8_WEAR, Number # MAIN TYRE 9
+    session: true
+  - get: L:INI_TIRE9_WEAR, Number # MAIN TYRE 10
+    session: true
+  - get: L:INI_TIRE10_WEAR, Number # MAIN TYRE 11
+    session: true
+  - get: L:INI_TIRE11_WEAR, Number # MAIN TYRE 12
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_LFI, Number # BRAKE LFI
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_LFO, Number # BRAKE LFO
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_LRI, Number # BRAKE LRI
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_LRO, Number # BRAKE LRO
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RFI, Number # BRAKE RFI
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RFO, Number # BRAKE RFO
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RMI, Number # BRAKE RMI
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RMO, Number # BRAKE RMO
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RRI, Number # BRAKE RRI
+    session: true
+  - get: L:INI_BRAKE_WEAR_INDICATOR_RRO, Number # BRAKE RRO
+    session: true
 shared:
+  # ═══ SCREENS ══════════════════════════════════════════════════════════════
+
   # ── MFD pages ─────────────────────────────────────────────────────────────
-  # A click on another page's MFD waits for the page, see PAGE_VARS in pointer.js.
+  # follow: a page left behind by a lost click is switched once clicks settle.
   - get: L:INI_FMC_PAGE1, Number # CAPT
+    follow: true
   - get: L:INI_FMC_PAGE2, Number # F/O
+    follow: true
+
+  # ── ECAM system page ──────────────────────────────────────────────────────
+  # Writing the page does not stick: the page buttons are pressed instead.
+  - get: L:INI_ECAM_ACTIVE_PAGE, Number # PAGE PICKED BY HAND
+    repair: true
+    when: L:INI_ECAM_LIGHT = 1
+    set: "(function(b){ return b ? '1 (>L:PUSH_ECAM_' + b + ')' : ''; })({1:'ENG',2:'HYD',3:'ELEC_DC',4:'ELEC_AC',5:'BLEED',6:'COND',7:'PRESS',8:'FUEL',10:'FCTL',11:'DOOR',12:'WHEEL',14:'STS'}[value])"
+  - get: L:INI_ECAM_LIGHT, Number # PAGE BUTTON LIT
+    repair: true
+    set: "value == 0 ? '(L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 1 == and if{ 1 (>L:PUSH_ECAM_ENG) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 2 == and if{ 1 (>L:PUSH_ECAM_HYD) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 3 == and if{ 1 (>L:PUSH_ECAM_ELEC_DC) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 4 == and if{ 1 (>L:PUSH_ECAM_ELEC_AC) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 5 == and if{ 1 (>L:PUSH_ECAM_BLEED) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 6 == and if{ 1 (>L:PUSH_ECAM_COND) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 7 == and if{ 1 (>L:PUSH_ECAM_PRESS) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 8 == and if{ 1 (>L:PUSH_ECAM_FUEL) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 10 == and if{ 1 (>L:PUSH_ECAM_FCTL) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 11 == and if{ 1 (>L:PUSH_ECAM_DOOR) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 12 == and if{ 1 (>L:PUSH_ECAM_WHEEL) } (L:INI_ECAM_LIGHT) (L:INI_ECAM_ACTIVE_PAGE) 14 == and if{ 1 (>L:PUSH_ECAM_STS) }' : ''"
+
+  # ── Display brightness ────────────────────────────────────────────────────
+  # Writing the knob does nothing: pressed (5 % per press) until both match.
+  - get: L:INI_DU_CENTER_UPPER_BRT_KNOB, Number # SD
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_CENTER_UPPER_BRT_UP)' : '1 (>L:INI_DU_CENTER_UPPER_BRT_DN)'"
+  - get: L:INI_DU_CENTER_LOWER_BRT_KNOB, Number # MFD
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_CENTER_LOWER_BRT_UP)' : '1 (>L:INI_DU_CENTER_LOWER_BRT_DN)'"
+  - get: L:INI_DU_INNER_L_BRT_KNOB, Number # CAPT ND
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_INNER_L_BRT_UP)' : '1 (>L:INI_DU_INNER_L_BRT_DN)'"
+  - get: L:INI_DU_INNER_R_BRT_KNOB, Number # F/O ND
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_INNER_R_BRT_UP)' : '1 (>L:INI_DU_INNER_R_BRT_DN)'"
+  - get: L:INI_DU_OUTER_L_BRT_KNOB, Number # CAPT PFD
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_OUTER_L_BRT_UP)' : '1 (>L:INI_DU_OUTER_L_BRT_DN)'"
+  - get: L:INI_DU_OUTER_R_BRT_KNOB, Number # F/O PFD
+    repair: true
+    steps: 5
+    set: "value > current ? '1 (>L:INI_DU_OUTER_R_BRT_UP)' : '1 (>L:INI_DU_OUTER_R_BRT_DN)'"
+
+  # ═══ REPAIR ═══════════════════════════════════════════════════════════════
+  # Compared when a pilot joins and every 30 s; if this aircraft differs from
+  # the pilot in control's, its button is pressed once.
+
+  # ── FCU and autopilot ─────────────────────────────────────────────────────
+  - get: L:INI_ap1_on, Bool # AP1
+    set: 1 (>L:INI_AP1_BUTTON)
+    repair: true
+    pic: true # the aircraft changes it by itself: the pilot in control's value wins at the check
+  - get: L:INI_ap2_on, Bool # AP2
+    set: 1 (>L:INI_AP2_BUTTON)
+    repair: true
+    pic: true # the aircraft changes it by itself: the pilot in control's value wins at the check
+  - get: L:INI_ATHR_LIGHT, Bool # A/THR
+    set: 1 (>L:AP8_BUTTON)
+    repair: true
+    pic: true # the aircraft changes it by itself: the pilot in control's value wins at the check
+  - get: L:INI_MCU_LOC_LIGHT, Bool # LOC
+    set: 1 (>L:AP6_BUTTON)
+    repair: true
+    pic: true # the aircraft changes it by itself: the pilot in control's value wins at the check
+  - get: L:INI_MCU_LAND_LIGHT, Bool # APPR
+    set: 1 (>L:AP7_BUTTON)
+    repair: true
+    pic: true # the aircraft changes it by itself: the pilot in control's value wins at the check
+  - get: L:INI_Airspeed_is_mach # SPD/MACH
+    set: 1 (>L:INI_SPD_MACH_BUTTON)
+    repair: true
+  - get: L:INI_TRACK_FPA_STATE # HDG-V/S / TRK-FPA
+    set: 1 (>L:INI_FCU_HDG_VS_COMMAND)
+    repair: true
+  - get: L:INI_ISIS_LS_ACTIVE # ISIS LS
+    set: 1 (>L:INI_ISIS1_LSD_COMMAND)
+    repair: true
+
+  # ── Baro ──────────────────────────────────────────────────────────────────
+  # Mode 0 = QNH, 3 = STD. Unit 1 = hPa, 0 = inHg. ISIS 1 = STD.
+  - get: L:XMLVAR_Baro1_Mode # CAPT STD/QNH
+    set: "value == 3 ? '1 (>L:INI_1_ALTIMETER_PULL_COMMAND)' : '1 (>L:INI_1_ALTIMETER_PUSH_COMMAND)'"
+    repair: true
+  - get: L:XMLVAR_Baro2_Mode # F/O STD/QNH
+    set: "value == 3 ? '1 (>L:INI_2_ALTIMETER_PULL_COMMAND)' : '1 (>L:INI_2_ALTIMETER_PUSH_COMMAND)'"
+    repair: true
+  - get: L:XMLVAR_Baro3_Mode # ISIS STD
+    set: 1 (>L:INI_ISIS1_BARO_PUSH_COMMAND)
+    repair: true
+  - get: L:XMLVAR_Baro_Selector_HPA_1 # CAPT HPA/INHG
+    set: 1 (>L:INI_CPT_BARO_UNIT_CMD)
+    repair: true
+  - get: L:XMLVAR_Baro_Selector_HPA_2 # F/O HPA/INHG
+    set: 1 (>L:INI_FO_BARO_UNIT_CMD)
+    repair: true
+
+  # ── EFIS map ──────────────────────────────────────────────────────────────
+  # WPT, VOR and NDB cancel each other: only the one that is on gets pressed.
+  - get: L:INI_SHOW_FIXES # CAPT WPT
+    set: "value == 1 ? '1 (>L:INI_EFIS_CPT_FIXES_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_VORS # CAPT VOR
+    set: "value == 1 ? '1 (>L:INI_EFIS_CPT_VOR_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_NDBS # CAPT NDB
+    set: "value == 1 ? '1 (>L:INI_EFIS_CPT_NDB_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_FIXES2 # F/O WPT
+    set: "value == 1 ? '1 (>L:INI_EFIS_FO_FIXES_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_VORS2 # F/O VOR
+    set: "value == 1 ? '1 (>L:INI_EFIS_FO_VOR_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_NDBS2 # F/O NDB
+    set: "value == 1 ? '1 (>L:INI_EFIS_FO_NDB_BUTTON)' : ''"
+    repair: true
+  - get: L:INI_SHOW_AIRPORTS # CAPT ARPT
+    set: 1 (>L:INI_EFIS_CPT_ARPT_BUTTON)
+    repair: true
+  - get: L:INI_SHOW_AIRPORTS2 # F/O ARPT
+    set: 1 (>L:INI_EFIS_FO_ARPT_BUTTON)
+    repair: true
+
+  # ── ND overlays (lower EFIS buttons) ──────────────────────────────────────
+  # WXR and TERR cancel each other; WXR is only pressed once TERR is off.
+  # Each VOR/ADF selector cycles VOR, ADF, off: pressed until it matches.
+  - get: L:INI_SHOW_CONSTRAINTS # CAPT CSTR
+    set: 1 (>L:INI_EFIS_CPT_CSTR_BUTTON)
+    repair: true
+  - get: L:INI_TERR_ON_CAPT # CAPT TERR ON ND
+    set: 1 (>L:INI_EFIS_BSK_3_CPT)
+    repair: true
+  - get: L:INI_WXR_ON # CAPT WXR ON ND
+    when: L:INI_TERR_ON_CAPT = 0
+    set: "'(L:INI_TERR_ON_CAPT) 0 == if{ 1 (>L:INI_EFIS_BSK_2_CPT) }'"
+    repair: true
+  - get: L:INI_TCAS_ON_CPT # CAPT TRAF ON ND
+    set: 1 (>L:INI_EFIS_BSK_4_CPT)
+    repair: true
+  - get: L:INI_CPT_ADF1_ACTIVE # CAPT ADF 1
+    set: 1 (>L:INI_EFIS_BSK_1_CPT)
+    repair: true
+  - get: L:INI_CPT_VOR1_ACTIVE # CAPT VOR 1
+    when: L:INI_CPT_ADF1_ACTIVE = 0
+    set: 1 (>L:INI_EFIS_BSK_1_CPT)
+    repair: true
+  - get: L:INI_CPT_ADF2_ACTIVE # CAPT ADF 2
+    set: 1 (>L:INI_EFIS_BSK_5_CPT)
+    repair: true
+  - get: L:INI_CPT_VOR2_ACTIVE # CAPT VOR 2
+    when: L:INI_CPT_ADF2_ACTIVE = 0
+    set: 1 (>L:INI_EFIS_BSK_5_CPT)
+    repair: true
+  - get: L:INI_SHOW_CONSTRAINTS2 # F/O CSTR
+    set: 1 (>L:INI_EFIS_FO_CSTR_BUTTON)
+    repair: true
+  - get: L:INI_TERR_ON_FO # F/O TERR ON ND
+    set: 1 (>L:INI_EFIS_BSK_3_FO)
+    repair: true
+  - get: L:INI_WXR2_ON # F/O WXR ON ND
+    when: L:INI_TERR_ON_FO = 0
+    set: "'(L:INI_TERR_ON_FO) 0 == if{ 1 (>L:INI_EFIS_BSK_2_FO) }'"
+    repair: true
+  - get: L:INI_TCAS_ON_FO # F/O TRAF ON ND
+    set: 1 (>L:INI_EFIS_BSK_4_FO)
+    repair: true
+  - get: L:INI_FO_ADF1_ACTIVE # F/O ADF 1
+    set: 1 (>L:INI_EFIS_BSK_1_FO)
+    repair: true
+  - get: L:INI_FO_VOR1_ACTIVE # F/O VOR 1
+    when: L:INI_FO_ADF1_ACTIVE = 0
+    set: 1 (>L:INI_EFIS_BSK_1_FO)
+    repair: true
+  - get: L:INI_FO_ADF2_ACTIVE # F/O ADF 2
+    set: 1 (>L:INI_EFIS_BSK_5_FO)
+    repair: true
+  - get: L:INI_FO_VOR2_ACTIVE # F/O VOR 2
+    when: L:INI_FO_ADF2_ACTIVE = 0
+    set: 1 (>L:INI_EFIS_BSK_5_FO)
+    repair: true
+
+  # ── OIS, FCU altitude, runway condition ───────────────────────────────────
+  # The runway condition selector moves one step per check.
+  - get: L:INI_DU_VIEW_OFFSIDE_ON_LEFT # CAPT VIEW OFFSIDE
+    set: 1 (>L:INI_DU_VIEW_OFFSIDE_LEFT)
+    repair: true
+  - get: L:INI_DU_VIEW_OFFSIDE_ON_RIGHT # F/O VIEW OFFSIDE
+    set: 1 (>L:INI_DU_VIEW_OFFSIDE_RIGHT)
+    repair: true
+  - get: L:INI_ALTITUDE_STATE # ALT 100/1000
+    set: 1 (>L:INI_FCU_ALTITUDE_MODE_COMMAND)
+    repair: true
+  - get: L:INI_RWY_COND_BRK_ACTION_MODE_SELECTOR # RWY COND
+    set: "value > current ? '1 (>L:INI_RWY_COND_BRK_ACTION_SELECTOR_INC)' : '1 (>L:INI_RWY_COND_BRK_ACTION_SELECTOR_DEC)'"
+    repair: true
+
+  # ── Overhead and pedestal ─────────────────────────────────────────────────
+  - get: L:INI_IR1_STATE # IR 1
+    set: 1 (>L:INI_IR1_PB_CMD)
+    repair: true
+  - get: L:INI_IR2_STATE # IR 2
+    set: 1 (>L:INI_IR2_PB_CMD)
+    repair: true
+  - get: L:INI_IR3_STATE # IR 3
+    set: 1 (>L:INI_IR3_PB_CMD)
+    repair: true
+  - get: L:INI_ADR1_BUTTON # ADR 1
+    set: 1 (>L:INI_ADR1_PB_CMD)
+    repair: true
+  - get: L:INI_ADR2_BUTTON # ADR 2
+    set: 1 (>L:INI_ADR2_PB_CMD)
+    repair: true
+  - get: L:INI_ADR3_BUTTON # ADR 3
+    set: 1 (>L:INI_ADR3_PB_CMD)
+    repair: true
+  - get: L:INI_GPU1_SWITCH # EXT 1
+    set: 1 (>L:INI_GPU1_CMD)
+    repair: true
+  - get: L:INI_GPU2_SWITCH # EXT 2
+    set: 1 (>L:INI_GPU2_CMD)
+    repair: true
+  - get: L:INI_AUTOBRAKE_ARMED # AUTOBRAKE ARM
+    set: 1 (>L:INI_AUTOBRAKE_ARMED_CMD)
+    repair: true
+  - get: L:INI_DU_OIS_ON_CENTER_ON_L # CAPT OIS ON CENTER
+    set: 1 (>L:INI_DU_OIS_ON_CENTER_L)
+    repair: true
+  - get: L:INI_DU_OIS_ON_CENTER_ON_R # F/O OIS ON CENTER
+    set: 1 (>L:INI_DU_OIS_ON_CENTER_R)
+    repair: true
+
+
+  # ═══ COCKPIT ══════════════════════════════════════════════════════════════
+  # ── Dual input ────────────────────────────────────────────────────────────
+  # Each pilot's controls from their A350Keys (fractions of full travel).
+  - get: L:A350K_CPT_PITCH
+  - get: L:A350K_CPT_ROLL
+  - get: L:A350K_CPT_RUDDER
+  - get: L:A350K_CPT_TILLER
+  - get: L:A350K_CPT_LBRAKE
+  - get: L:A350K_CPT_RBRAKE
+  - get: L:A350K_CPT_BEAT
+  - get: L:A350K_FO_PITCH
+  - get: L:A350K_FO_ROLL
+  - get: L:A350K_FO_RUDDER
+  - get: L:A350K_FO_TILLER
+  - get: L:A350K_FO_LBRAKE
+  - get: L:A350K_FO_RBRAKE
+  - get: L:A350K_FO_BEAT
+  - get: L:A350K_PRIO
+
+  # ── Thrust levers: either pilot can move them ─────────────────────────────
+  - get: L:INI_AUTOTHRUST_TLA:1
+    set: (>L:INI_TLA1_REQUEST)
+  - get: L:INI_AUTOTHRUST_TLA:2
+    set: (>L:INI_TLA2_REQUEST)
 
   # ── Levers ────────────────────────────────────────────────────────────────
   - get: A:FLAPS HANDLE PERCENT, position 16k
@@ -87,11 +514,43 @@ shared:
     set: '`${Math.round(value * 16384)} ''INI.SPOILERS_SET'' (>F:KeyEvent)`'
 
   # ── Parking brake ─────────────────────────────────────────────────────────
-  # The knob itself, so either pilot can set or release it.
-  # Written only when this PC's brake differs: the aircraft may take the write as a toggle,
-  # and an unconditional write then keeps the two brakes opposite.
-  - get: B:AIRLINER_PARK_BRK_PARKING_BRAKE
-    set: "(function(){ if (Math.round(value) == Math.round(current)) return ''; return Math.round(value) + ' (>B:AIRLINER_PARK_BRK_PARKING_BRAKE_Set)'; })()"
+  # The real brake state (1 = set), so either pilot can set or release it, and the 30-second
+  # check compares the brakes themselves. Not the knob (B:AIRLINER_PARK_BRK_PARKING_BRAKE):
+  # its value is reversed, and does not follow when the brake changes another way.
+  - get: A:BRAKE PARKING POSITION, Bool
+    set: (>K:PARKING_BRAKE_SET)
+
+  # ── Results (checked, never written) ──────────────────────────────────────
+  # What the aircraft did with the shared switches. Compared with the pilot in
+  # control's every 30 s; when one stays different, the switches behind it are
+  # applied again with the pilot in control's positions.
+  - get: A:GENERAL ENG COMBUSTION:1, Bool # ENGINE 1 RUNNING
+    repair: true
+    fix: [L:INI_MIXTURE_RATIO1_HANDLE, L:INI_IGNITION_KNOB, L:INI_ENG1_MAN_START]
+  - get: A:GENERAL ENG COMBUSTION:2, Bool # ENGINE 2 RUNNING
+    repair: true
+    fix: [L:INI_MIXTURE_RATIO2_HANDLE, L:INI_IGNITION_KNOB, L:INI_ENG2_MAN_START]
+  - get: L:INI_APU_RUN # APU RUNNING
+    repair: true
+    fix: [L:INI_APU_MASTER_SWITCH]
+  - get: L:INI_PACK1_BUTTON # PACK 1
+    repair: true
+    fix: [L:INI_AIR_PACK1_BUTTON]
+  - get: L:INI_PACK2_BUTTON # PACK 2
+    repair: true
+    fix: [L:INI_AIR_PACK2_BUTTON]
+  - get: A:GEAR HANDLE POSITION, Bool # GEAR LEVER
+    repair: true
+    fix: [L:INI_GEAR_HANDLE_STATUS]
+  - get: A:SPOILERS ARMED, Bool # GROUND SPOILERS ARMED
+    repair: true
+    fix: [L:INI_SPOILERS_ARMED]
+  # The cabin pressure targets move by INC/DEC presses (shared above); the value
+  # itself is written straight to the pilot in control's when it stays different.
+  - get: L:INI_CABIN_PRESS_ALTITUDE_TARGET # CABIN ALT TARGET
+    repair: true
+  - get: L:INI_CABIN_PRESS_VS_TARGET # CABIN V/S TARGET
+    repair: true
 
   # ── GSX parking stand ─────────────────────────────────────────────────────
   # The stand chosen for arrival (GSX menu or "Select from map"), so both GSXs park
@@ -880,7 +1339,6 @@ shared:
     set: "value == 1 ? '1 (>L:INI_RWY_COND_BRK_ACTION_SELECTOR_INC)' : ''"
   - get: L:INI_RWY_COND_BRK_ACTION_SELECTOR_DEC
     set: "value == 1 ? '1 (>L:INI_RWY_COND_BRK_ACTION_SELECTOR_DEC)' : ''"
-  - get: L:INI_RWY_COND_BRK_ACTION_MODE_SELECTOR
   - get: L:INI_AUTOBRAKE_ARMED_CMD
     set: "value == 1 ? '1 (>L:INI_AUTOBRAKE_ARMED_CMD)' : ''"
   - get: L:INI_BRAKE_FAN_ON
@@ -961,6 +1419,10 @@ shared:
   - get: L:INI_INT_USB_R
   - get: L:INI_AVBAY_HATCH
   - get: L:INI_PRINTER_SIDE_PAPER_VIS
+
+  # ── Keyboards and cursor buttons (press and release) ──────────────────────
+  # Not shared: which screen each pilot's cursor is on. The aircraft draws a shared one as a
+  # second, frozen cursor for the other pilot; FS Copilot draws theirs where their mouse is.
 
   # ── Display brightness and contrast buttons ───────────────────────────────
   # The commands last under a frame and were often missed: each button is shared
@@ -1272,133 +1734,3 @@ shared:
   # The pilot in control also sends the trim position.
   - get: L:INI_PITCH_TRIM_LEFT
   - get: L:INI_PITCH_TRIM_RIGHT
-
-  # ── Keyboards (press and release) ─────────────────────────────────────────
-  - get: L:INI_MCDU1_0
-  - get: L:INI_MCDU1_1
-  - get: L:INI_MCDU1_2
-  - get: L:INI_MCDU1_3
-  - get: L:INI_MCDU1_4
-  - get: L:INI_MCDU1_5
-  - get: L:INI_MCDU1_6
-  - get: L:INI_MCDU1_7
-  - get: L:INI_MCDU1_8
-  - get: L:INI_MCDU1_9
-  - get: L:INI_MCDU1_A
-  - get: L:INI_MCDU1_ATC
-  - get: L:INI_MCDU1_B
-  - get: L:INI_MCDU1_BACKSPACE
-  - get: L:INI_MCDU1_C
-  - get: L:INI_MCDU1_CLR
-  - get: L:INI_MCDU1_CL_MENU
-  - get: L:INI_MCDU1_D
-  - get: L:INI_MCDU1_DECIMAL
-  - get: L:INI_MCDU1_DEST
-  - get: L:INI_MCDU1_DIR_TO
-  - get: L:INI_MCDU1_DOWN
-  - get: L:INI_MCDU1_E
-  - get: L:INI_MCDU1_ENTER
-  - get: L:INI_MCDU1_ESC
-  - get: L:INI_MCDU1_F
-  - get: L:INI_MCDU1_FPLAN
-  - get: L:INI_MCDU1_G
-  - get: L:INI_MCDU1_H
-  - get: L:INI_MCDU1_I
-  - get: L:INI_MCDU1_INIT
-  - get: L:INI_MCDU1_J
-  - get: L:INI_MCDU1_K
-  - get: L:INI_MCDU1_KBD
-  - get: L:INI_MCDU1_L
-  - get: L:INI_MCDU1_LEFT
-  - get: L:INI_MCDU1_M
-  - get: L:INI_MCDU1_MAILBOX
-  - get: L:INI_MCDU1_MFD
-  - get: L:INI_MCDU1_N
-  - get: L:INI_MCDU1_ND
-  - get: L:INI_MCDU1_NOTEPAD
-  - get: L:INI_MCDU1_O
-  - get: L:INI_MCDU1_OIS
-  - get: L:INI_MCDU1_P
-  - get: L:INI_MCDU1_PERF
-  - get: L:INI_MCDU1_PLUS
-  - get: L:INI_MCDU1_Q
-  - get: L:INI_MCDU1_R
-  - get: L:INI_MCDU1_RADNAV
-  - get: L:INI_MCDU1_RIGHT
-  - get: L:INI_MCDU1_S
-  - get: L:INI_MCDU1_SEC
-  - get: L:INI_MCDU1_SLASH
-  - get: L:INI_MCDU1_SPACE
-  - get: L:INI_MCDU1_SURV
-  - get: L:INI_MCDU1_T
-  - get: L:INI_MCDU1_U
-  - get: L:INI_MCDU1_UP
-  - get: L:INI_MCDU1_V
-  - get: L:INI_MCDU1_W
-  - get: L:INI_MCDU1_X
-  - get: L:INI_MCDU1_Y
-  - get: L:INI_MCDU1_Z
-  - get: L:INI_MCDU2_0
-  - get: L:INI_MCDU2_1
-  - get: L:INI_MCDU2_2
-  - get: L:INI_MCDU2_3
-  - get: L:INI_MCDU2_4
-  - get: L:INI_MCDU2_5
-  - get: L:INI_MCDU2_6
-  - get: L:INI_MCDU2_7
-  - get: L:INI_MCDU2_8
-  - get: L:INI_MCDU2_9
-  - get: L:INI_MCDU2_A
-  - get: L:INI_MCDU2_ATC
-  - get: L:INI_MCDU2_B
-  - get: L:INI_MCDU2_BACKSPACE
-  - get: L:INI_MCDU2_C
-  - get: L:INI_MCDU2_CLR
-  - get: L:INI_MCDU2_CL_MENU
-  - get: L:INI_MCDU2_D
-  - get: L:INI_MCDU2_DECIMAL
-  - get: L:INI_MCDU2_DEST
-  - get: L:INI_MCDU2_DIR_TO
-  - get: L:INI_MCDU2_DOWN
-  - get: L:INI_MCDU2_E
-  - get: L:INI_MCDU2_ENTER
-  - get: L:INI_MCDU2_ESC
-  - get: L:INI_MCDU2_F
-  - get: L:INI_MCDU2_FPLAN
-  - get: L:INI_MCDU2_G
-  - get: L:INI_MCDU2_H
-  - get: L:INI_MCDU2_I
-  - get: L:INI_MCDU2_INIT
-  - get: L:INI_MCDU2_J
-  - get: L:INI_MCDU2_K
-  - get: L:INI_MCDU2_KBD
-  - get: L:INI_MCDU2_L
-  - get: L:INI_MCDU2_LEFT
-  - get: L:INI_MCDU2_M
-  - get: L:INI_MCDU2_MAILBOX
-  - get: L:INI_MCDU2_MFD
-  - get: L:INI_MCDU2_N
-  - get: L:INI_MCDU2_ND
-  - get: L:INI_MCDU2_NOTEPAD
-  - get: L:INI_MCDU2_O
-  - get: L:INI_MCDU2_OIS
-  - get: L:INI_MCDU2_P
-  - get: L:INI_MCDU2_PERF
-  - get: L:INI_MCDU2_PLUS
-  - get: L:INI_MCDU2_Q
-  - get: L:INI_MCDU2_R
-  - get: L:INI_MCDU2_RADNAV
-  - get: L:INI_MCDU2_RIGHT
-  - get: L:INI_MCDU2_S
-  - get: L:INI_MCDU2_SEC
-  - get: L:INI_MCDU2_SLASH
-  - get: L:INI_MCDU2_SPACE
-  - get: L:INI_MCDU2_SURV
-  - get: L:INI_MCDU2_T
-  - get: L:INI_MCDU2_U
-  - get: L:INI_MCDU2_UP
-  - get: L:INI_MCDU2_V
-  - get: L:INI_MCDU2_W
-  - get: L:INI_MCDU2_X
-  - get: L:INI_MCDU2_Y
-  - get: L:INI_MCDU2_Z

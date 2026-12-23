@@ -70,6 +70,11 @@ Include.addImports(['/FsCopilot/hook.js'], () => {
         try { if (typeof FscWeather !== 'undefined') window.fscWeather = new FscWeather(new Bus()); }
         catch (e) { console.error('[FsCopilot] [Weather] init failed', e); }
     });
+    // iniBuilds jetways, loaded separately for the same reason.
+    Include.addImports(['/FsCopilot/jetways.js'], () => {
+        try { if (typeof FscJetways !== 'undefined') window.fscJetways = new FscJetways(new Bus()); }
+        catch (e) { console.error('[FsCopilot] [Jetways] init failed', e); }
+    });
 }))))))));
 /* End of FS Copilot Integration */
 

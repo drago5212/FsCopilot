@@ -6,9 +6,9 @@
         xmlns:fsCopilot="clr-namespace:FsCopilot"
         xmlns:a11y="using:FsCopilot.Accessibility"
         mc:Ignorable="d"
-        d:DesignWidth="500"
+        d:DesignWidth="540"
         d:DesignHeight="840"
-        Width="500"
+        Width="540"
         Height="840"
         CanResize="False"
         RequestedThemeVariant="Dark"
@@ -51,7 +51,11 @@
             </ExperimentalAcrylicBorder.Material>
         </ExperimentalAcrylicBorder>
 
-        <Grid Classes="Wrapper" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+        <!-- Scrolls when the cards are taller than the window. -->
+        <ScrollViewer x:Name="MainScroll"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+        <Grid Classes="Wrapper" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <Border Grid.Row="0"
                     Classes="Card">
                 <DockPanel>
@@ -146,6 +150,45 @@
                         </TextBox>
                     </DockPanel>
 
+                    <DockPanel Classes="ShareRow">
+                        <ToggleSwitch x:Name="SeatSwitch"
+                                      DockPanel.Dock="Right"
+                                      OffContent="Captain"
+                                      OnContent="First Officer"
+                                      AutomationProperties.Name="My seat: off is Captain, on is First Officer" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="ShareLabel"
+                                       Text="My seat" />
+                            <TextBlock Classes="Note"
+                                       TextWrapping="Wrap"
+                                       Text="Your side of the cockpit: sidestick and pedals, radio panel, cursor shape and the EFB's seat." />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Classes="ShareRow">
+                        <ToggleSwitch x:Name="PositionAutoSwitch"
+                                      DockPanel.Dock="Right"
+                                      AutomationProperties.Name="Aircraft position follows the pilot flying" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="ShareLabel"
+                                       Text="Position follows the pilot flying" />
+                            <TextBlock Classes="Note"
+                                       TextWrapping="Wrap"
+                                       Text="A350: the sim of whoever hand-flies (priority, or the only stick moved) runs the aircraft, and a sim that keeps freezing hands it over. Changes only above 1,000 ft or below 30 kt on the ground. Off: it stays with the pilot in control." />
+                            <TextBlock x:Name="PositionStatus"
+                                       Classes="Note"
+                                       TextWrapping="Wrap"
+                                       IsVisible="False" />
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock x:Name="CrewProblem"
+                               Classes="Note ErrorNote"
+                               TextWrapping="Wrap"
+                               IsVisible="False" />
+                    <TextBlock x:Name="ServerProblem"
+                               Classes="Note ErrorNote"
+                               TextWrapping="Wrap"
+                               IsVisible="False" />
+
                     <TextBlock Classes="Note"
                                Text="{Binding ControlStatus}" />
 
@@ -210,6 +253,29 @@
                                   Data="{StaticResource headset_regular}" />
                         <TextBlock Classes="CardTitle"
                                    Text="ATC &amp; Traffic" />
+                    </DockPanel>
+
+                    <TextBlock Classes="Note"
+                               Text="Join a session to share."
+                               IsVisible="{Binding Share.NeedsSession}" />
+
+                    <!-- One switch: this PC runs the ATC app (BeyondATC, SayIntentions.AI...). Takes ATC audio and
+                         traffic over from the other pilot; push-to-talk and CPDLC follow. -->
+                    <DockPanel Classes="ShareRow">
+                        <ToggleSwitch DockPanel.Dock="Right"
+                                      Classes="Share"
+                                      AutomationProperties.Name="ATC app on this PC"
+                                      IsChecked="{Binding Share.BeyondHere}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Classes="ShareLabel"
+                                       Text="ATC app on this PC" />
+                            <TextBlock Classes="Note"
+                                       TextWrapping="Wrap"
+                                       Text="BeyondATC or SayIntentions.AI: shares its voice and your traffic, and the other pilot talks through it. Only the pilot who runs it switches this on." />
+                            <TextBlock Classes="Note"
+                                       TextWrapping="Wrap"
+                                       Text="{Binding Share.AtcAppFound}" />
+                        </StackPanel>
                     </DockPanel>
 
                     <!-- Traffic: our toggle, or who shares it -->
@@ -287,15 +353,68 @@
                                     LargeChange="10"
                                     Value="{Binding Share.AtcVolumePercent}" />
                         </DockPanel>
+                        <TextBlock x:Name="RadioStatus"
+                                   Classes="Note"
+                                   TextWrapping="Wrap"
+                                   IsVisible="False" />
+                    </StackPanel>
+
+                    <!-- Both pilots talk to the ATC app (voice relay). -->
+                    <Separator />
+                    <TextBlock Classes="SubHeading"
+                               AutomationProperties.HeadingLevel="3"
+                               Text="Talking to ATC" />
+                    <StackPanel Spacing="4">
+                        <CheckBox x:Name="AtcTalkBox"
+                                  Content="Both pilots can talk to ATC"
+                                  AutomationProperties.Name="Both pilots can talk to ATC" />
+                        <DockPanel>
+                            <Button x:Name="AtcMyPttButton"
+                                    DockPanel.Dock="Right"
+                                    Classes="TakeControl"
+                                    Content="Change"
+                                    AutomationProperties.Name="Change my push-to-talk" />
+                            <TextBlock x:Name="AtcMyPttText"
+                                       Classes="Note"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+                        <DockPanel>
+                            <Button x:Name="AtcPttButton"
+                                    DockPanel.Dock="Right"
+                                    Classes="TakeControl"
+                                    Content="Change"
+                                    AutomationProperties.Name="Change the ATC app's push-to-talk key" />
+                            <TextBlock x:Name="AtcPttText"
+                                       Classes="Note"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock x:Name="AtcVoiceStatus"
+                                   Classes="Note"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding !Share.NeedsSession}" />
+                    </StackPanel>
+                    <Separator />
+                    <TextBlock Classes="SubHeading"
+                               AutomationProperties.HeadingLevel="3"
+                               Text="CPDLC" />
+                    <StackPanel Spacing="4">
+                        <CheckBox x:Name="CpdlcBox"
+                                  Content="Share BeyondATC's CPDLC with the other aircraft"
+                                  AutomationProperties.Name="Share BeyondATC's CPDLC with the other aircraft" />
+                        <TextBlock Classes="Note"
+                                   TextWrapping="Wrap"
+                                   Text="SayIntentions.AI's CPDLC can't be shared: each pilot logs on with their own account." />
+                        <TextBlock x:Name="CpdlcStatus"
+                                   Classes="Note"
+                                   TextWrapping="Wrap"
+                                   IsVisible="{Binding !Share.NeedsSession}" />
                     </StackPanel>
 
                     <TextBlock Classes="Note ErrorNote"
                                Text="{Binding Share.Notice}"
                                IsVisible="{Binding Share.Notice, Converter={StaticResource NotEmpty}}" />
-
-                    <TextBlock Classes="Note"
-                               Text="Join a session to share."
-                               IsVisible="{Binding Share.NeedsSession}" />
 
                     <TextBlock Classes="Note"
                                TextWrapping="Wrap"
@@ -304,8 +423,58 @@
                 </StackPanel>
             </Border>
 
+            <!-- A350 extras (A350Keys.exe): keyboard typing, dual input. -->
             <Border Grid.Row="3"
-                    Classes="Card Connections">
+                    x:Name="A350Card"
+                    Classes="Card">
+                <StackPanel Spacing="8">
+                    <DockPanel>
+                        <PathIcon Classes="CardTitle"
+                                  Data="{StaticResource airplane_regular}" />
+                        <TextBlock Classes="CardTitle"
+                                   Text="A350 extras" />
+                    </DockPanel>
+                    <Expander x:Name="A350Expander"
+                              HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="A350 options">
+                        <Expander.Header>
+                            <TextBlock x:Name="A350Summary" Classes="Note" TextWrapping="Wrap" />
+                        </Expander.Header>
+                    </Expander>
+                </StackPanel>
+            </Border>
+
+            <!-- GSX: services and menu answers shared with the other pilot, any aircraft. -->
+            <Border Grid.Row="4"
+                    Classes="Card">
+                <StackPanel Spacing="6">
+                    <DockPanel>
+                        <PathIcon Classes="CardTitle"
+                                  Data="{StaticResource arrow_sync_regular}" />
+                        <TextBlock Classes="CardTitle"
+                                   Text="GSX &amp; jetways" />
+                    </DockPanel>
+                    <CheckBox x:Name="GsxShareBox"
+                              Content="Share GSX services and answers with the other pilot"
+                              AutomationProperties.Name="Share GSX services and answers with the other pilot" />
+                    <CheckBox x:Name="GsxPushBox"
+                              Content="Pushback too"
+                              AutomationProperties.Name="Share pushback picks too" />
+                    <TextBlock x:Name="GsxStatus"
+                               Classes="Note"
+                               TextWrapping="Wrap" />
+                    <CheckBox x:Name="JetwayBox"
+                              Content="Share iniBuilds jetways (iniB Jetways app)"
+                              AutomationProperties.Name="Share iniBuilds jetways" />
+                    <TextBlock x:Name="JetwayStatus"
+                               Classes="Note"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="5"
+                    Classes="Card Connections"
+                    MinHeight="200">
                 <DockPanel>
 
                     <DockPanel Classes="ConnectionsCardTitle"
@@ -418,7 +587,7 @@
                 </DockPanel>
             </Border>
 
-            <Border Grid.Row="4"
+            <Border Grid.Row="6"
                     Classes="Card SyncLog">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top"
@@ -465,7 +634,7 @@
                 </DockPanel>
             </Border>
 
-            <StackPanel Grid.Row="5" Spacing="10">
+            <StackPanel Grid.Row="7" Spacing="10">
                 <Border x:Name="NotesCard"
                         IsVisible="{Binding Notes, Converter={StaticResource NotEmpty}}"
                         Classes="Card">
@@ -506,6 +675,7 @@
                 </Border>
             </StackPanel>
         </Grid>
+        </ScrollViewer>
 
         <a11y:LiveAnnouncer />
     </Panel>

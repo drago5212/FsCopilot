@@ -273,9 +273,12 @@ FsCopilot.Bridge/_PackageInt
 FsCopilot.Bridge/Packages
 # The wasm binary is a build artifact (copied here by FsCopilotWasm.vcxproj PostBuildEvent),
 # but the directory itself must exist for the package builder (asset group "modules") and for
-# the post build copy step, so it is kept in the repository with a placeholder.
+# the post build copy step, so it is kept in the repository with a placeholder. FsCopilot.wasm is
+# kept too: CI has no MSFS SDK, so it ships this prebuilt 1.2.2 (Lejoueur295's build of the source
+# in FsCopilot.Bridge.Wasm). Rebuilding it updates the file in place.
 FsCopilot.Bridge/PackageSources/Modules/*
 !FsCopilot.Bridge/PackageSources/Modules/.gitkeep
+!FsCopilot.Bridge/PackageSources/Modules/FsCopilot.wasm
 
 # Aircraft definitions stay tracked in this fork: it ships every profile in the build rather
 # than relying on the profile server alone.

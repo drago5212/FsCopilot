@@ -52,10 +52,11 @@ sealed class Program
             .WriteTo.File(
                 path: "log",
                 rollingInterval: RollingInterval.Infinite,
-                rollOnFileSizeLimit: false,
+                // At most about 90 MB in all: three files of 30 MB, the oldest deleted (log, log_001, ...).
+                rollOnFileSizeLimit: true,
                 shared: true,
-                retainedFileCountLimit: null,
-                fileSizeLimitBytes: null,
+                retainedFileCountLimit: 3,
+                fileSizeLimitBytes: 30L * 1024 * 1024,
                 outputTemplate: "[{Timestamp:HH:mm:ss.fff}] {Message:lj}{NewLine}{Exception}",
                 restrictedToMinimumLevel: isDev || isDebug ? LogEventLevel.Verbose : LogEventLevel.Debug
             )
@@ -154,6 +155,12 @@ sealed class Program
                             sp.GetRequiredService<SimClient>(),
                             sp.GetRequiredService<INetwork>(),
                             peerIdOverride ?? ConnectionConfig.Load().PeerId));
+                        services.AddSingleton(sp => new PositionAuthority(
+                            sp.GetRequiredService<SimClient>(),
+                            sp.GetRequiredService<INetwork>(),
+                            sp.GetRequiredService<MasterSwitch>(),
+                            sp.GetRequiredService<Settings>(),
+                            peerIdOverride ?? ConnectionConfig.Load().PeerId));
                         services.AddSingleton<Coordinator>();
                         services.AddSingleton<EnvironmentSync>();
                         services.AddSingleton<WeatherSync>();
@@ -168,13 +175,25 @@ sealed class Program
                         });
                         services.AddSingleton<TrafficReceiver>();
                         services.AddSingleton<TrafficHost>();
+                        services.AddSingleton<RadioVolume>();
                         services.AddSingleton<AtcHost>();
                         services.AddSingleton<AtcReceiver>();
+                        services.AddSingleton<GsxSync>();
+                        services.AddSingleton<AtcVoice>();
+                        services.AddSingleton<CpdlcSync>();
+                        services.AddSingleton<JetwaySync>();
+                        services.AddSingleton(sp => new CrewCheck(sp.GetRequiredService<INetwork>(),
+                            sp.GetRequiredService<Settings>(), peerIdOverride ?? ConnectionConfig.Load().PeerId));
                         services.AddSingleton<ShareViewModel>();
                         services.AddSingleton(sp =>
                         {
                             sp.GetRequiredService<ShareSwitch>();
                             sp.GetRequiredService<TrafficHost>();
+                            sp.GetRequiredService<GsxSync>();   // registers its packets: same order on every PC
+                            sp.GetRequiredService<AtcVoice>();
+                            sp.GetRequiredService<CpdlcSync>();
+                            sp.GetRequiredService<JetwaySync>();
+                            sp.GetRequiredService<CrewCheck>();   // last: registers its packet
                             var cfg = ConnectionConfig.Load();
                             return new MainViewModel(
                                 peerIdOverride ?? cfg.PeerId,

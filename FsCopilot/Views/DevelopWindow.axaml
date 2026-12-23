@@ -126,9 +126,9 @@
                         <Button Classes="Push" Content="Peer move" Command="{Binding ScreenPeerMoveCommand}"/>
                         <Button Classes="Push" Content="Peer click" Command="{Binding ScreenPeerClickCommand}"/>
                         <Button Classes="Push" Content="Peer press" Command="{Binding ScreenPeerPressCommand}"
-                                ToolTip.Tip="Gesture path: a press from the other pilot (screens.yaml gestures: true)"/>
+                                ToolTip.Tip="Click queue: a press from the other pilot (A350 and A380 displays)"/>
                         <Button Classes="Push" Content="Peer drag" Command="{Binding ScreenPeerDragCommand}"
-                                ToolTip.Tip="Gesture path: a short drag to the right from x/y"/>
+                                ToolTip.Tip="Click queue: a short drag to the right from x/y"/>
                     </StackPanel>
 
                     <ListBox Height="150"

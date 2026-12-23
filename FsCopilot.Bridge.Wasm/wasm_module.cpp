@@ -10,7 +10,7 @@
 
 namespace
 {
-constexpr auto k_version = "1.2.1";
+constexpr auto k_version = "1.2.2";
 
 enum : DWORD // NOLINT(performance-enum-size)
 {
@@ -77,6 +77,25 @@ void apply_physics(const fsc::protocol::physics& p)
     execute_calculator_code(cmd, nullptr, nullptr, nullptr);
 }
 
+// Dead reckoning from the newest sample: position from the world velocities and vertical speed it
+// carries, attitude from the rates between the last two samples. Speeds and loads are held.
+void extrapolate_physics(const fsc::protocol::physics& a, const fsc::protocol::physics& b,
+                         const double span, const double dt, fsc::protocol::physics& out)
+{
+    constexpr double earth_ft = 20925646.0;
+    out = b;
+    out.lat      = b.lat + b.vz * dt / earth_ft;
+    const double c = std::cos(b.lat);
+    if (std::fabs(c) > 1e-6)
+        out.lon = b.lon + b.vx * dt / (earth_ft * c);
+    out.alt_feet = b.alt_feet + b.vertical_speed * dt;
+    const double t = 1.0 + dt / span;
+    out.pitch        = fsc::interp::lerp_180_deg(a.pitch, b.pitch, t);
+    out.bank         = fsc::interp::lerp_180_deg(a.bank, b.bank, t);
+    out.hdg_deg_gyro = fsc::interp::lerp_360_deg(a.hdg_deg_gyro, b.hdg_deg_gyro, t);
+    out.hdg_deg_true = fsc::interp::lerp_360_deg(a.hdg_deg_true, b.hdg_deg_true, t);
+}
+
 void apply_control(const fsc::protocol::surfaces& c)
 {
     // correct usage depends on aircraft. we use both
@@ -139,8 +158,16 @@ void interpolate(const double now)
 
     // Physics
     fsc::protocol::physics p{};
+    const timed_sample<fsc::protocol::physics>* a = nullptr;
+    const timed_sample<fsc::protocol::physics>* b = nullptr;
+    // The buffer runs first: it also takes in a sample that was waiting to be added.
     if (phys_buf.interpolate(render_t, p, fsc::interp::physics))
+    {
+        if (phys_buf.last_two(a, b) && render_t > b->t_local && render_t - b->t_local <= k_max_extrap_sec &&
+            b->t_local - a->t_local > 1e-3)
+            extrapolate_physics(a->value, b->value, b->t_local - a->t_local, render_t - b->t_local, p);
         apply_physics(p);
+    }
 
     // Control
     fsc::protocol::surfaces c{};

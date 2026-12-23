@@ -140,6 +140,89 @@ class Channel extends Emitter {
     }
 }
 
+/*
+ * Click queue test. Every display of a gauge listed here reports the same key, so each one is named
+ * gauge_N instead, N being its place in the app's screens list (screens.yaml). The list is used only
+ * once complete: while displays are still registering, the places are not final.
+ */
+// A380: ND captain, ND F/O, SD, MFD captain, MFD F/O.
+Channel.NUMBERED = {DU_A350: 6, DU_A380: 5};
+Channel.numberedKey = function (gauge, screen, list) {
+    const count = Channel.NUMBERED[gauge];
+    if (!count || !list || list.length !== count) return null;
+    const i = list.indexOf(screen);
+    return i < 0 ? null : gauge + '_' + (i + 1);
+};
+
+/*
+ * Link from a display page to the A350Keys helper. Typed keys come in from it and join this page's
+ * click queue; the other pilot's keys go out to it to be pressed in the aircraft.
+ */
+class KeyLink {
+    constructor(key, onKey) {
+        this._key = key;
+        this._onKey = onKey;
+        this._ws = null;
+        this._open = false;
+        this._stopped = false;
+        this._field = false;
+        this._waiting = {};
+        this._id = 0;
+        this._connect();
+    }
+
+    setKey(key) { this._key = key; this._send({t: 'page', key: key}); }
+
+    /* The pilot pressed the mouse on this display: typed keys belong to it from now on. */
+    focus() { this._send({t: 'focus'}); }
+
+    /* Tablet only: whether one of its text fields has the focus. Sent again after a reconnect. */
+    field(on) { this._field = !!on; this._send({t: 'field', on: this._field}); }
+
+    /* done(true) once the aircraft had the key pressed and released. */
+    press(side, key, done) {
+        if (!this._open) { done(false); return; }
+        const id = ++this._id;
+        this._waiting[id] = done;
+        this._send({t: 'press', side: side, key: key, id: id});
+    }
+
+    stop() {
+        this._stopped = true;
+        if (this._ws) { try { this._ws.close(); } catch (e) { /* already gone */ } }
+    }
+
+    _send(o) { if (this._open) { try { this._ws.send(JSON.stringify(o)); } catch (e) { /* closing */ } } }
+
+    _connect() {
+        if (this._stopped) return;
+        let ws;
+        try { ws = new WebSocket('ws://127.0.0.1:' + KeyLink.PORT + '/'); }
+        catch (e) { setTimeout(() => this._connect(), KeyLink.RETRY_MS); return; }
+        this._ws = ws;
+        ws.onopen = () => { this._open = true; this.setKey(this._key); if (this._field) this.field(true); };
+        ws.onmessage = (ev) => {
+            let m;
+            try { m = JSON.parse(String(ev.data)); } catch (e) { return; }
+            if (m.t === 'key') this._onKey(m.side, m.key);
+            else if (m.t === 'done' && this._waiting[m.id]) {
+                const done = this._waiting[m.id];
+                delete this._waiting[m.id];
+                done(m.ok === true);
+            }
+        };
+        ws.onclose = () => {
+            this._open = false;
+            const w = this._waiting;
+            this._waiting = {};
+            Object.keys(w).forEach((id) => w[id](false));
+            setTimeout(() => this._connect(), KeyLink.RETRY_MS);
+        };
+    }
+}
+KeyLink.PORT = 9040;
+KeyLink.RETRY_MS = 3000;
+
 Channel.PORTS = [9020, 9021, 9022, 9023, 9024];
 Channel.BACKOFF = [500, 1000, 2000, 4000]; // per lap of PORTS; see _schedule
 
@@ -150,14 +233,16 @@ Channel.CONFIRM_MS = 10000;
 /*
  * instrumentIdentifier alone is not unique: the A220 reports 'CTP' for both CTPs.
  * The side is only in the instrument url's query (from panel.cfg), so it is appended.
- * The A350's two OIS pages share the query as well; only the file name tells them apart.
  */
 Channel.keyFor = function (instrument) {
     const id = instrument.instrumentIdentifier || instrument.tagName.toLowerCase();
     const url = instrument.getAttribute('url') || instrument.getAttribute('Url') || '';
     const q = url.indexOf('?');
-    const query = q >= 0 ? url.substring(q + 1) : '';
+    // Only name=value settings: a bare part, like the livery the A350 tablets carry, would stop
+    // two pilots with different liveries from finding each other's screens.
+    const query = q < 0 ? '' : url.substring(q + 1).split('&').filter((p) => p.indexOf('=') > 0).join('&');
+    // Click queue test: both A350 OIS pages share one identifier and one query; only the file differs.
     const side = /ini-efb-a350-(cpt|fo)\.html/i.exec(url);
     if (side) return id + '|' + side[1].toLowerCase() + (query ? '&' + query : '');
-    return q >= 0 ? id + '|' + query : id;
+    return query ? id + '|' + query : id;
 };

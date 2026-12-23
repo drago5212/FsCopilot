@@ -6,7 +6,7 @@ using Network;
  * PointerEvent   Key       string  instrument key: identifier, or identifier|query
  *                Session   u64     random per app run of the sender
  *                Seq       u32     increases per sender run; presses and drags share it
- *                Flags     u8      MFD page the gesture was made on, 0 when unknown
+ *                Flags     u8      reserved
  *                Kind      u8      0 press, 1 drag
  *                Button    u8
  *                HoldMs    u16     press: down to up; drag: 0
@@ -19,8 +19,7 @@ using Network;
  *                From      u64     the acker's own session
  *
  * Codecs.Schema hashes every registered type, so adding either breaks pairing with
- * older builds. Flags was reserved for later additions, so carrying the page in it doesn't:
- * an older build sends 0 and ignores what it gets.
+ * older builds. Flags exists so later additions can be bits instead of fields.
  */
 
 public enum PointerKind : byte
@@ -35,8 +34,13 @@ public enum PointerKind : byte
 /// Coordinates are fractions of the instrument's bounding rect and are not clamped.
 /// </summary>
 public record PointerEvent(string Key, ulong Session, uint Seq, byte Flags, PointerKind Kind, byte Button,
-    ushort HoldMs, ushort GapMs, float DownX, float DownY, float UpX, float UpY, PointerEvent.Point[] Path)
+    ushort HoldMs, ushort GapMs, float DownX, float DownY, float UpX, float UpY, PointerEvent.Point[] Path,
+    string Extra = "")
 {
+    /// <summary>Extra: what the panel adds to place the click on the other side (the element that was
+    /// clicked, or the MFD page it was made on), passed through as is.</summary>
+    public const int MaxExtra = 512;
+
     public readonly record struct Point(ushort DtMs, float X, float Y);
 
     public static readonly Point[] NoPath = [];
@@ -67,6 +71,7 @@ public record PointerEvent(string Key, ulong Session, uint Seq, byte Flags, Poin
                 bw.Write(packet.Path[i].X);
                 bw.Write(packet.Path[i].Y);
             }
+            bw.Write(packet.Extra.Length <= MaxExtra ? packet.Extra : "");
         }
 
         public PointerEvent Decode(BinaryReader br)
@@ -89,8 +94,10 @@ public record PointerEvent(string Key, ulong Session, uint Seq, byte Flags, Poin
             var path = count == 0 ? NoPath : new Point[count];
             for (var i = 0; i < count; i++)
                 path[i] = new Point(br.ReadUInt16(), br.ReadSingle(), br.ReadSingle());
+            var extra = br.ReadString();
+            if (extra.Length > MaxExtra) extra = "";
             return new PointerEvent(key, session, seq, flags, (PointerKind)kind, button, hold, gap,
-                downX, downY, upX, upY, path);
+                downX, downY, upX, upY, path, extra);
         }
     }
 }

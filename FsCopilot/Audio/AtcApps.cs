@@ -15,7 +15,8 @@ using NAudio.CoreAudioApi;
 /// </summary>
 public static class AtcApps
 {
-    public static readonly string[] Known = ["BeyondATC", "SayIntentions", "Pilot2ATC", "PF3", "FSHud", "VoxATC"];
+    // BeyondATCBridge: BeyondATC running on another PC, its voice played here by the bridge.
+    public static readonly string[] Known = ["BeyondATC", "BeyondATCBridge", "SayIntentions", "Pilot2ATC", "PF3", "FSHud", "VoxATC"];
 
     public sealed record App(string Exe, int Pid, string Label);
 
@@ -25,9 +26,17 @@ public static class AtcApps
         var oldest = OldestOf(Known);
         var found = new List<App>();
         foreach (var name in Known)
-            if (oldest.TryGetValue(name, out var pid)) found.Add(new App(name, pid, name));
+            if (oldest.TryGetValue(name, out var pid)) found.Add(new App(name, pid, Friendly(name)));
         return found;
     }
+
+    /// <summary>The name pilots know the app by.</summary>
+    public static string Friendly(string exe) => Canonical(exe) switch
+    {
+        "SayIntentions" => "SayIntentions.AI",
+        "BeyondATCBridge" => "BeyondATC Bridge",
+        var n => n,
+    };
 
     /// <summary>
     /// The oldest process of that exe name, or null - a launcher's child tree is covered by
@@ -46,6 +55,11 @@ public static class AtcApps
         catch { return false; }   // gone, or not ours to ask
     }
 
+    /// <summary>The SayIntentions client's exe name is not documented ("SayIntentions",
+    /// "SayIntentionsAI", "SayIntentions.AI"...): any of them counts as SayIntentions.</summary>
+    public static string Canonical(string processName) =>
+        processName.StartsWith("SayIntentions", StringComparison.OrdinalIgnoreCase) ? "SayIntentions" : processName;
+
     /// <summary>
     /// The oldest live process id for each of the named executables. One snapshot for all of
     /// them: <c>GetProcessesByName</c> takes a full one per call, and this runs twice a second.
@@ -61,11 +75,12 @@ public static class AtcApps
             {
                 try
                 {
-                    if (!wanted.Contains(p.ProcessName) || p.HasExited) continue;
+                    var name = Canonical(p.ProcessName);
+                    if (!wanted.Contains(name) || p.HasExited) continue;
                     var start = p.StartTime;
-                    if (oldest.ContainsKey(p.ProcessName) && startedAt[p.ProcessName] <= start) continue;
-                    oldest[p.ProcessName] = p.Id;
-                    startedAt[p.ProcessName] = start;
+                    if (oldest.ContainsKey(name) && startedAt[name] <= start) continue;
+                    oldest[name] = p.Id;
+                    startedAt[name] = start;
                 }
                 catch { /* access denied, or gone between the snapshot and the question */ }
             }
@@ -113,6 +128,25 @@ public static class AtcApps
     }
 
     /// <summary>The volume-mixer level of a process: the lowest across its sessions, and whether any is muted.</summary>
+    /// <summary>Sets the volume-mixer level of every audio session of a process.</summary>
+    public static void SetSessionVolume(int pid, float level)
+    {
+        using var e = new MMDeviceEnumerator();
+        foreach (var device in e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+        {
+            using (device)
+            {
+                var sessions = device.AudioSessionManager.Sessions;
+                for (var i = 0; i < sessions.Count; i++)
+                {
+                    using var session = sessions[i];
+                    if (session.GetProcessID != (uint)pid) continue;
+                    session.SimpleAudioVolume.Volume = Math.Clamp(level, 0f, 1f);
+                }
+            }
+        }
+    }
+
     public static (float Volume, bool Muted) SessionVolume(int pid)
     {
         var vol = 1f; var muted = false; var found = false;

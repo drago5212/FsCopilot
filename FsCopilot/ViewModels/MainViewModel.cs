@@ -229,7 +229,7 @@ public class MainViewModel : ReactiveObject, IDisposable
         _errors.HasFlag(ViewErrors.NotLoadedBridge) ? "Bridge package is not loaded. Check your Community folder." :
         _errors.HasFlag(ViewErrors.BridgeMismatch) ? $"Bridge version mismatch: the sim loaded bridge {_bridgeVersion}, this app needs {SimClient.WasmVersion}. Restart the sim after the app has installed its bridge." :
         _errors.HasFlag(ViewErrors.NotSupported) ? $"No profile available for the {_aircraft}." :
-        _errors.HasFlag(ViewErrors.Rejected) ? "Both sides must use the same FS Copilot version." :
+        _errors.HasFlag(ViewErrors.Rejected) ? $"Your co-pilot runs a different FS Copilot build: you both need the same copy (this one is build {Simulation.CrewCheck.Build})." :
         _errors.HasFlag(ViewErrors.Conflict) ? "Conflict detected with YourControls package." :
         _errors.HasFlag(ViewErrors.PanelChannel) ? "Panel channel unavailable - ports 9020-9024 are in use." :
         string.Empty;

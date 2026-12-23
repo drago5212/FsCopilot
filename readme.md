@@ -29,6 +29,22 @@ Fly as a real crew. 👨‍✈️👩‍✈️
 
 FS Copilot's public forks each added something, and none of it reached upstream. This fork merges all of them on top of upstream 1.2.1. It keeps every fork author's commits, fixes what didn't work together, and ships every aircraft profile it could find. Every fork branch with work of its own is archived here under `forks/<owner>/<branch>`, in case the original goes away. [CREDITS.md](CREDITS.md) says who made each part, how it was merged, what was left out and why.
 
+### What's new in 1.6.0
+
+1.6.0 merges Lejoueur295's iniBuilds A350 v2.0.0 build, so the iniBuilds A350 and A380 run in one app. It can't pair with 1.5.0, and it needs Setup's **Install** again, because the bridge changed.
+
+- **iniBuilds A350 v2.0.0:** Lejoueur295's profile, with A350Keys (dual input with sidestick priority, and keyboard typing on the MFDs and tablets). A350Keys ships next to `FsCopilot.exe` and starts with it.
+- **Glass displays (A350 and iniBuilds A380):** presses and drags are replayed in order on the other PC, an MFD click on the page it was made on. The A380's MFDs, NDs and SD use it too, with its own cursor for the other pilot.
+- **GSX:** a service started on one PC starts on the other, and a GSX menu answer is picked on both (based on Hurfi's A320 work). Pushback is not shared unless you tick it.
+- **iniBuilds jetways**, **BeyondATC CPDLC** for both pilots, and **talking to the ATC app from both seats**.
+- **The 30-second check:** switches that drifted apart are put back to the pilot in control's.
+- **Session-only options:** aircraft options from the other pilot's tablet are undone when the session ends.
+- **Seat and build check:** a warning when both pilots picked the same seat or run different builds.
+- **Bridge 1.2.2** (Lejoueur295's WASM module): when the PC in control stalls, the aircraft carries on along its path for up to 0.8 s instead of stopping in mid-air.
+- **Updates** are now looked for in this repository.
+
+Not yet flown with the iniBuilds A380. A380 dual input stays off until it's tested.
+
 ### Download and install
 
 1. Download `FsCopilot-v<version>-win-x64.zip` from this repository's [Releases](../../releases). Unzip it anywhere, for example next to your other add-ons. Releases up to 1.4.3 were named `FsCopilot_v<version>.zip`.
@@ -249,7 +265,7 @@ The environment variable `FSCOPILOT_SKIP_FIREWALL=1` skips the firewall check in
 - **Seven FSS Boeing 727 profiles** the server no longer serves.
 - **Synaptic A220**, with pointer sync.
 - **iniBuilds A400M and A2A PA-24 Comanche**, from xiprox's profile collection.
-- **iniBuilds A350 v2.0.0**, by Lejoueur295, built on xiprox's A350 profile and adapted for this app. Not yet flown by two pilots in this form. xiprox's profile for the older A350 is in `Definitions/experimental/`.
+- **iniBuilds A350 v2.0.0**, by Lejoueur295, built on xiprox's A350 profile, with their A350Keys helper for dual input and keyboard typing. xiprox's profile for the older A350 is in `Definitions/experimental/`.
 
 Each profile's header names or links its author, and those headers are unchanged. The app still checks the profile server and offers **Download** when your aircraft's profile has a newer version.
 

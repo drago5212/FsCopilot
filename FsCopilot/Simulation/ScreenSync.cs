@@ -16,24 +16,19 @@ public sealed class ScreenSync : IDisposable
     private readonly HashSet<string> _addresses = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _portable = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _local = new(StringComparer.OrdinalIgnoreCase);
-    private readonly BehaviorSubject<IReadOnlyDictionary<string, string>> _gestures =
-        new(new Dictionary<string, string>());
-    private readonly Subject<IReadOnlyDictionary<string, string>> _gestureCandidates = new();
-
-    // The displays report one at a time, and one created earlier that reports late renumbers its
-    // whole family (DU_A380#7 moves to another display). Every renumbering re-keys the panels, so
-    // the glass map is handed out only once discovery has been quiet for a moment.
-    private static readonly TimeSpan GestureSettle = TimeSpan.FromSeconds(2);
 
     private Screens _config = Screens.Empty;
     private string _published = string.Empty;
     private int _retries;
+    private readonly BehaviorSubject<string[]> _shared = new([]);
+
+    // Displays of one gauge all report the same key, so the bridge names each one gauge_N, N being
+    // its place in the shared list (Channel.NUMBERED in channel.js).
+    private static readonly Dictionary<string, int> Numbered = new() { ["DU_A350"] = 6, ["DU_A380"] = 5 };
 
     public ScreenSync(SimClient sim)
     {
         _sim = sim;
-
-        _d.Add(_gestureCandidates.Throttle(GestureSettle).Subscribe(CommitGestures));
 
         _d.Add(sim.Aircraft
             .DistinctUntilChanged()
@@ -45,7 +40,6 @@ public sealed class ScreenSync : IDisposable
                 _published = string.Empty;
                 _retries = 20;
                 ShareClicks = _config.ShareClicks;
-                PublishGestures(Array.Empty<string>());
 
                 if (_config.Items.Count == 0)
                 {
@@ -53,10 +47,8 @@ public sealed class ScreenSync : IDisposable
                     return;
                 }
 
-                Log.Information("[Screens] {Aircraft}: {Count} shared display(s), {Mode}",
-                    aircraft, _config.Items.Count,
-                    _config.Gestures ? "presses and drags replayed as gestures"
-                        : ShareClicks ? "clicks shared" : "clicks left to the simulator");
+                Log.Information("[Screens] {Aircraft}: {Count} shared display(s), clicks {Mode}",
+                    aircraft, _config.Items.Count, ShareClicks ? "shared" : "left to the simulator");
                 Publish();
             }));
 
@@ -65,14 +57,34 @@ public sealed class ScreenSync : IDisposable
             if (!ev.Action.Equals("info", StringComparison.OrdinalIgnoreCase)) return;
             if (string.IsNullOrWhiteSpace(ev.Instrument)) return;
 
-            _discovered[ev.Instrument] = ev;
-            Publish();
+            lock (_discovered)
+            {
+                _discovered[ev.Instrument] = ev;
+                Publish();
+            }
         }));
 
         // The bridge reports every display once, shortly after the panel has been created. An app
         // started later (or a panel created after the aircraft was loaded) would miss that report,
         // so ask for it again until the configured displays show up.
         _d.Add(sim.Connected.Where(connected => connected).Subscribe(_ => _retries = 20));
+
+        // A restarted flight (same aircraft) makes new displays with new panel numbers. The old
+        // ones stay in the list otherwise, the shared displays resolve to panels that are gone,
+        // and the MFDs never get their keys: start the list again and ask the bridge.
+        _d.Add(sim.SystemEvent("SimStart").Subscribe(_ =>
+        {
+            if (_config.Items.Count == 0) return;
+            lock (_discovered)
+            {
+                _discovered.Clear();
+                _addresses.Clear();
+                _published = string.Empty;
+                _retries = 20;
+            }
+            Log.Information("[Screens] Flight started: finding the displays again");
+            _sim.SendScreen("info", "*");
+        }));
 
         _d.Add(Observable.Interval(TimeSpan.FromSeconds(3)).Subscribe(_ =>
         {
@@ -97,13 +109,22 @@ public sealed class ScreenSync : IDisposable
     /// <summary>True when the given screen address belongs to one of the shared displays.</summary>
     public bool IsShared(string? instrument) => instrument is not null && _addresses.Contains(instrument);
 
+    /// <summary>The shared displays in screens.yaml order, as last sent to the bridge.</summary>
+    public IObservable<string[]> Shared => _shared;
+
     /// <summary>
-    /// Shared glass displays that go through the gesture (pointer) path, as local address -> portable
-    /// key, e.g. "VCockpit36:WasmInstrument:DU_A380" -> "DU_A380#7". Empty unless screens.yaml sets
-    /// "gestures: true" for the aircraft. The portable key is the same on both machines, so the panels
-    /// hello with it and gestures are routed by it.
+    /// The key the bridge gives a numbered display, e.g. "DU_A380_4" for the fourth display of the
+    /// A380's list (the MFD CPT). Null for any other display, or while the list is incomplete.
     /// </summary>
-    public IObservable<IReadOnlyDictionary<string, string>> Gestures => _gestures;
+    public static string? NumberedKey(string address, IReadOnlyList<string> shared)
+    {
+        var gauge = address[(address.LastIndexOf(':') + 1)..];
+        // the A380's gauge is just "DU": the bridge tells it apart by its wasm module
+        var family = gauge == "DU" ? "DU_A380" : gauge;
+        if (!Numbered.TryGetValue(family, out var count) || shared.Count != count) return null;
+        var i = shared.ToList().FindIndex(a => a.Equals(address, StringComparison.OrdinalIgnoreCase));
+        return i < 0 ? null : $"{family}_{i + 1}";
+    }
 
     /// <summary>
     /// Decides whether an interaction of the simulator has to travel to the other pilot:
@@ -176,8 +197,7 @@ public sealed class ScreenSync : IDisposable
     public void Dispose()
     {
         _d.Dispose();
-        _gestureCandidates.Dispose();
-        _gestures.Dispose();
+        _shared.Dispose();
     }
 
     private void Publish()
@@ -209,32 +229,7 @@ public sealed class ScreenSync : IDisposable
         }
 
         if (resolution.Addresses.Length > 0) _sim.SendScreens(resolution.Addresses, ShareClicks);
-
-        PublishGestures(_config.Gestures ? resolution.Addresses : Array.Empty<string>());
-    }
-
-    private void PublishGestures(IEnumerable<string> addresses)
-    {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var address in addresses)
-        {
-            // only glass displays: an html instrument already has its own key and can go in "pointer:"
-            if (!IsGlassDisplay(address) || !_portable.TryGetValue(address, out var key)) continue;
-            map[address] = key;
-        }
-
-        _gestureCandidates.OnNext(map);
-    }
-
-    private void CommitGestures(IReadOnlyDictionary<string, string> map)
-    {
-        var current = _gestures.Value;
-        if (current.Count == map.Count && map.All(kv => current.TryGetValue(kv.Key, out var v) && v == kv.Value))
-            return;
-
-        foreach (var (address, key) in map)
-            Log.Information("[Screens] {Address} replays gestures as {Key}", address, key);
-        _gestures.OnNext(map);
+        _shared.OnNext(resolution.Addresses);
     }
 
     /// <summary>Builds the local address &lt;-&gt; portable key translation tables.</summary>

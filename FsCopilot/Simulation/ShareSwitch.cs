@@ -45,6 +45,25 @@ public sealed class ShareSwitch : IDisposable
     public IObservable<(Feature Feature, string Host)> Lost => _lost.ObserveOn(TaskPoolScheduler.Default);
     /// <summary>A peer id seen for the first time; hosts re-send what a late joiner missed.</summary>
     public IObservable<string> PeerJoined => _peerJoined.ObserveOn(TaskPoolScheduler.Default);
+    /// <summary>Another peer asked to take over a feature we host: our toggle should switch off.</summary>
+    public IObservable<(Feature Feature, string Peer)> Yielded => _yielded.ObserveOn(TaskPoolScheduler.Default);
+    private readonly Subject<(Feature Feature, string Peer)> _yielded = new();
+
+    /// <summary>Asks the peer hosting a feature to hand it over (it switches its sharing off).</summary>
+    public void AskTakeOver(Feature f)
+    {
+        try { _net.SendAll(new ShareYield(SelfId, f), Delivery.Bulk); }
+        catch (Exception e) { Log.Error(e, "[Share] Could not ask to take over {Feature}", f); }
+    }
+
+    public record ShareYield(string Peer, Feature Feature)
+    {
+        public class Codec : IPacketCodec<ShareYield>
+        {
+            public void Encode(ShareYield p, BinaryWriter bw) { bw.Write(p.Peer); bw.Write((byte)p.Feature); }
+            public ShareYield Decode(BinaryReader br) => new(br.ReadString(), (Feature)br.ReadByte());
+        }
+    }
 
     public ShareSwitch(string peerId, INetwork net)
     {
@@ -56,8 +75,15 @@ public sealed class ShareSwitch : IDisposable
         net.RegisterPacket<TrafficStates, TrafficStates.Codec>();
         net.RegisterPacket<TrafficRemove, TrafficRemove.Codec>();
         net.RegisterPacket<AtcFrame, AtcFrame.Codec>();
+        net.RegisterPacket<ShareYield, ShareYield.Codec>();
 
         _d.Add(net.Stream<ShareHost>().Subscribe(Apply));
+        _d.Add(net.Stream<ShareYield>().Subscribe(y =>
+        {
+            if (y.Peer == SelfId || !IsHosting(y.Feature)) return;
+            Log.Information("[Share] {Peer} takes over {Feature}", y.Peer, y.Feature);
+            _yielded.OnNext((y.Feature, y.Peer));
+        }));
         _d.Add(net.Peers.Subscribe(OnPeers));
     }
 
