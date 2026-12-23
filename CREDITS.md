@@ -167,12 +167,21 @@ NVDA.
 
 ### Hurfi
 
-- **Who:** author of a GSX integration in an FS Copilot test build for the A320, shared on the FS
-  Copilot Discord.
-- **What:** the GSX service sharing (`FsCopilot/Simulation/GsxSync.cs`) is based on it, as
-  Lejoueur295's release notes say.
-- **How:** reached this build through Lejoueur295's A350 build.
-- **Why:** GSX services started by one pilot now start for the other too.
+- **Who:** [hurfifx](https://github.com/hurfifx), author of a GSX integration in an FS Copilot test
+  build for the A320 and of [fs-copilot-hoppie](https://github.com/hurfifx/fs-copilot-hoppie), both
+  shared on the FS Copilot Discord.
+- **What:**
+  - the GSX service sharing (`FsCopilot/Simulation/GsxSync.cs`) is based on it, as Lejoueur295's
+    release notes say;
+  - Hoppie sync (`FsCopilot/Hoppie/`): CPDLC on the real Hoppie network for both pilots, through
+    the host's logon, with messages sent once and replies handed to both aircraft.
+- **How:** GSX reached this build through Lejoueur295's A350 build. Hoppie is the
+  fs-copilot-hoppie source, added with permission: its six files as they are, apart from the
+  settings file using source-generated JSON for the trimmed build; its startup, join, leave and
+  shutdown hooks moved into this build's; and a Hoppie card in the main window in place of the OB
+  tab.
+- **Why:** GSX services started by one pilot now start for the other too, and both aircraft get
+  the same CPDLC messages on VATSIM and IVAO.
 
 ### LocatedInSpace
 

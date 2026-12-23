@@ -258,7 +258,9 @@ public class MainViewModel : ReactiveObject, IDisposable
         ShareViewModel share,
         EnvironmentSync environmentSync,
         WeatherSync weatherSync,
-        AircraftStateSync aircraftStateSync)
+        AircraftStateSync aircraftStateSync,
+        Hoppie.SessionRole sessionRole,
+        Hoppie.HoppieCaptureAutomation hoppieCapture)
     {
         ClientName = name;
         IsDirectMode = net is DirectNetwork;
@@ -437,6 +439,10 @@ public class MainViewModel : ReactiveObject, IDisposable
             ConnectionResult result;
             try
             {
+                // Hoppie: the redirect goes in before the link, so the aircraft's first poll after
+                // joining already reaches the host's upstream logon. Does nothing while Hoppie is off.
+                await hoppieCapture.PrepareForJoinAsync();
+                sessionRole.MarkJoiner();
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
 
                 masterSwitch.Join();
@@ -453,6 +459,8 @@ public class MainViewModel : ReactiveObject, IDisposable
             // Join() made us slave before the attempt.
             if (result != ConnectionResult.Success)
             {
+                await hoppieCapture.CancelPreparedJoinAsync();
+                sessionRole.Reset();
                 masterSwitch.TakeControl();
                 environmentSync.Leave();
                 weatherSync.Reset();
@@ -482,6 +490,7 @@ public class MainViewModel : ReactiveObject, IDisposable
             weatherSync.Reset();
             SyncRole = "Host";
             net.Disconnect();
+            sessionRole.Reset();
             masterSwitch.TakeControl();
             // Leaving is not an outage: unlock panels instead of holding for a return.
             coordinator.EndSync();

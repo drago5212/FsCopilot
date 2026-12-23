@@ -37,6 +37,7 @@ FS Copilot's public forks each added something, and none of it reached upstream.
 - **Glass displays (A350 and iniBuilds A380):** presses and drags are replayed in order on the other PC, an MFD click on the page it was made on. The A380's MFDs, NDs and SD use it too, with its own cursor for the other pilot.
 - **GSX:** a service started on one PC starts on the other, and a GSX menu answer is picked on both (based on Hurfi's A320 work). Pushback is not shared unless you tick it.
 - **iniBuilds jetways**, **BeyondATC CPDLC** for both pilots, and **talking to the ATC app from both seats**.
+- **Hoppie CPDLC** (Hurfi): CPDLC on VATSIM or IVAO for both pilots. Only the host enters a Hoppie logon, in the Hoppie card; FS Copilot sends each message once and hands replies to both aircraft. While it's on, FS Copilot runs as administrator and, during a session, points `www.hoppie.nl` at itself in the hosts file (removed when you leave or close). Off by default.
 - **The 30-second check:** switches that drifted apart are put back to the pilot in control's.
 - **Session-only options:** aircraft options from the other pilot's tablet are undone when the session ends.
 - **Seat and build check:** a warning when both pilots picked the same seat or run different builds.

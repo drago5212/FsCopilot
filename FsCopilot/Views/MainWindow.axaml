@@ -55,7 +55,7 @@
         <ScrollViewer x:Name="MainScroll"
                       HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="Auto">
-        <Grid Classes="Wrapper" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+        <Grid Classes="Wrapper" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <Border Grid.Row="0"
                     Classes="Card">
                 <DockPanel>
@@ -472,7 +472,33 @@
                 </StackPanel>
             </Border>
 
+            <!-- Hoppie (Hurfi): CPDLC on the real network for both pilots, through the host's logon. -->
             <Border Grid.Row="5"
+                    Classes="Card">
+                <StackPanel Spacing="6">
+                    <DockPanel>
+                        <PathIcon Classes="CardTitle"
+                                  Data="{StaticResource arrow_sync_regular}" />
+                        <TextBlock Classes="CardTitle"
+                                   Text="Hoppie CPDLC" />
+                    </DockPanel>
+                    <TextBlock Classes="Note"
+                               TextWrapping="Wrap"
+                               Text="For CPDLC on VATSIM or IVAO. The host enters the Hoppie logon; the pilot who joins leaves it empty. Turning it on or off restarts FS Copilot." />
+                    <TextBox x:Name="HoppieLogonBox"
+                             PasswordChar="•"
+                             Watermark="Hoppie logon code (host only)"
+                             AutomationProperties.Name="Hoppie logon code, host only" />
+                    <Button x:Name="HoppieToggle"
+                            Classes="Link"
+                            AutomationProperties.Name="Turn Hoppie sync on or off" />
+                    <TextBlock x:Name="HoppieStatus"
+                               Classes="Note"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Row="6"
                     Classes="Card Connections"
                     MinHeight="200">
                 <DockPanel>
@@ -587,7 +613,7 @@
                 </DockPanel>
             </Border>
 
-            <Border Grid.Row="6"
+            <Border Grid.Row="7"
                     Classes="Card SyncLog">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top"
@@ -634,7 +660,7 @@
                 </DockPanel>
             </Border>
 
-            <StackPanel Grid.Row="7" Spacing="10">
+            <StackPanel Grid.Row="8" Spacing="10">
                 <Border x:Name="NotesCard"
                         IsVisible="{Binding Notes, Converter={StaticResource NotEmpty}}"
                         Classes="Card">

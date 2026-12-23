@@ -1,9 +1,12 @@
 ﻿namespace FsCopilot;
 
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using Audio;
 using Connection;
+using Hoppie;
 using Microsoft.Extensions.DependencyInjection;
 using Network;
 using ReactiveUI.Avalonia;
@@ -35,6 +38,12 @@ sealed class Program
             Environment.ExitCode = Firewall.Remove() ? 0 : 1;
             return;
         }
+        // Hurfi's Hoppie sync: the elevated one-shot helper that adds or removes the hosts redirect.
+        if (HoppieTransparentCaptureManager.TryRunAdminCommand(args, out var hoppieExitCode))
+        {
+            Environment.ExitCode = hoppieExitCode;
+            return;
+        }
 
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
@@ -62,6 +71,18 @@ sealed class Program
             )
             .CreateLogger();
 
+        // Hoppie sync on: run elevated, asked once at start, so joining and leaving can switch the
+        // redirect without a prompt every time.
+        using (var hoppie = new HoppieSettingsStore())
+        {
+            if (!isDev && TryRestartElevatedForHoppie(args, hoppie.Current))
+            {
+                Log.CloseAndFlush();
+                return;
+            }
+        }
+
+        HoppieDump.MarkRunStart(version, "1.6");
         try
         {
             Log.Information("[Application] Loaded {Version} version", version);
@@ -70,11 +91,73 @@ sealed class Program
         catch (Exception ex)
         {
             Log.Error(ex, "[Application] Something went wrong");
+            HoppieDump.WriteException("APP", "Unhandled application exception", ex);
         }
         finally
         {
+            HoppieDump.MarkRunEnd();
             Log.CloseAndFlush();
         }
+    }
+
+    private static bool TryRestartElevatedForHoppie(string[] args, HoppieSettings settings)
+    {
+        if (!settings.Enabled
+            || !settings.TransparentCaptureEnabled
+            || settings.RecorderModeEnabled
+            || HoppieTransparentCaptureManager.IsAdministrator)
+        {
+            return false;
+        }
+
+        var exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        {
+            Log.Warning("[Hoppie] Enabled but FS Copilot could not locate its own executable for startup elevation");
+            return false;
+        }
+
+        try
+        {
+            var forwardedArgs = args
+                .Where(arg => !string.Equals(arg, "--hoppie-elevated", StringComparison.OrdinalIgnoreCase))
+                .Append("--hoppie-elevated")
+                .Select(QuoteArgument);
+
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = string.Join(' ', forwardedArgs),
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+
+            if (process == null)
+                return false;
+
+            Log.Information("[Hoppie] Enabled; restarting FS Copilot elevated so join/leave does not prompt repeatedly");
+            return true;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        {
+            Log.Warning("[Hoppie] Startup elevation was cancelled; Hoppie capture will wait until FS Copilot is restarted as administrator");
+            return false;
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "[Hoppie] Startup elevation failed; Hoppie capture will wait until FS Copilot is restarted as administrator");
+            return false;
+        }
+    }
+
+    private static string QuoteArgument(string argument)
+    {
+        if (string.IsNullOrEmpty(argument))
+            return "\"\"";
+
+        return argument.Any(char.IsWhiteSpace) || argument.Contains('"')
+            ? "\"" + argument.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\""
+            : argument;
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.
@@ -182,6 +265,16 @@ sealed class Program
                         services.AddSingleton<AtcVoice>();
                         services.AddSingleton<CpdlcSync>();
                         services.AddSingleton<JetwaySync>();
+                        services.AddSingleton<SessionRole>();
+                        services.AddSingleton<HoppieSettingsStore>();
+                        services.AddSingleton<HoppieTransparentCaptureManager>();
+                        services.AddSingleton<HoppieCaptureAutomation>();
+                        services.AddSingleton(sp => new HoppieProxyService(
+                            peerIdOverride ?? ConnectionConfig.Load().PeerId,
+                            sp.GetRequiredService<INetwork>(),
+                            sp.GetRequiredService<HoppieSettingsStore>(),
+                            sp.GetRequiredService<SessionRole>(),
+                            sp.GetRequiredService<HoppieTransparentCaptureManager>()));
                         services.AddSingleton(sp => new CrewCheck(sp.GetRequiredService<INetwork>(),
                             sp.GetRequiredService<Settings>(), peerIdOverride ?? ConnectionConfig.Load().PeerId));
                         services.AddSingleton<ShareViewModel>();
@@ -193,6 +286,7 @@ sealed class Program
                             sp.GetRequiredService<AtcVoice>();
                             sp.GetRequiredService<CpdlcSync>();
                             sp.GetRequiredService<JetwaySync>();
+                            sp.GetRequiredService<HoppieProxyService>();   // registers its packets
                             sp.GetRequiredService<CrewCheck>();   // last: registers its packet
                             var cfg = ConnectionConfig.Load();
                             return new MainViewModel(
@@ -207,7 +301,9 @@ sealed class Program
                                 sp.GetRequiredService<ShareViewModel>(),
                                 sp.GetRequiredService<EnvironmentSync>(),
                                 sp.GetRequiredService<WeatherSync>(),
-                                sp.GetRequiredService<AircraftStateSync>()
+                                sp.GetRequiredService<AircraftStateSync>(),
+                                sp.GetRequiredService<SessionRole>(),
+                                sp.GetRequiredService<HoppieCaptureAutomation>()
                             );
                         });
                     }

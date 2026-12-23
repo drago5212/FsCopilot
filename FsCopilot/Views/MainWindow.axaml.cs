@@ -205,6 +205,52 @@ public partial class MainWindow : Window
             gsx.Status += ShowGsx;
         }
 
+        // Hoppie card (Hurfi): the host's logon goes upstream for both aircraft. On and off restart
+        // FS Copilot, which asks for administrator rights at start while Hoppie is on.
+        if (Locator.Current.GetService<Hoppie.HoppieSettingsStore>() is { } hoppieSettings &&
+            Locator.Current.GetService<Hoppie.HoppieProxyService>() is { } hoppie &&
+            Locator.Current.GetService<Hoppie.HoppieTransparentCaptureManager>() is { } hoppieCapture &&
+            Locator.Current.GetService<Hoppie.SessionRole>() is { } sessionRole)
+        {
+            HoppieLogonBox.Text = hoppieSettings.Current.UpstreamLogon;
+            void ShowHoppie() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                var s = hoppieSettings.Current;
+                HoppieToggle.Content = s.Enabled ? "Turn Hoppie off" : "Turn Hoppie on";
+                HoppieLogonBox.IsEnabled = !sessionRole.IsJoiner;
+                HoppieStatus.Text = HoppieText(s, hoppie.CurrentStatus.Message, hoppieCapture.Current.HostsOverrideInstalled,
+                    sessionRole.IsJoiner);
+            });
+            ShowHoppie();
+            hoppie.StatusChanged.Subscribe(_ => ShowHoppie());
+            hoppieCapture.Changes.Subscribe(_ => ShowHoppie());
+            sessionRole.Changes.Subscribe(_ => ShowHoppie());
+
+            void SaveHoppie(bool enabled) => hoppieSettings.Save(hoppieSettings.Current with
+            {
+                Enabled = enabled,
+                TransparentCaptureEnabled = enabled,
+                RecorderModeEnabled = false,
+                AdminCaptureOptInVersion = 1,
+                UpstreamLogon = HoppieLogonBox.Text ?? string.Empty
+            });
+            HoppieLogonBox.LostFocus += (_, _) =>
+            {
+                if ((HoppieLogonBox.Text ?? string.Empty).Trim() == hoppieSettings.Current.UpstreamLogon) return;
+                SaveHoppie(hoppieSettings.Current.Enabled);
+                Announcer.Say("Hoppie logon saved.");
+            };
+            HoppieToggle.Click += (_, _) =>
+            {
+                var on = !hoppieSettings.Current.Enabled;
+                SaveHoppie(on);
+                App.RestartRequested = true;
+                Announcer.Say(on ? "Hoppie on. Restarting." : "Hoppie off. Restarting.");
+                if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+                    desktop.Shutdown();
+            };
+        }
+
         // Increase window height when profile notes are visible (SamiSaleh98)
         _notesCard = this.FindControl<Border>("NotesCard")!;
         _notesCard.PropertyChanged += (_, e) =>
@@ -255,6 +301,17 @@ public partial class MainWindow : Window
 
     // The window scrolls now: it no longer grows for the profile notes.
     private void UpdateHeight() { }
+
+    private static string HoppieText(Hoppie.HoppieSettings s, string proxy, bool redirect, bool joiner)
+    {
+        if (!s.Enabled) return "Off. FS Copilot doesn't ask for administrator rights for Hoppie.";
+        if (!Hoppie.HoppieTransparentCaptureManager.IsAdministrator)
+            return "On, but not running as administrator: restart FS Copilot and accept the prompt.";
+        var role = joiner ? "Using the host's logon." :
+            string.IsNullOrWhiteSpace(s.UpstreamLogon) ? "No logon yet: the host needs one." : "Host: this logon goes to Hoppie.";
+        var capture = redirect ? "Redirect active for this session." : "The redirect goes in when a session starts.";
+        return $"{role} {capture} {proxy}";
+    }
 
     /// <summary>
     /// Connection settings again. Server, ID and connection type are fixed when the network

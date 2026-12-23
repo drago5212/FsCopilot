@@ -56,6 +56,9 @@ public class App : Application
                 Locator.Current.GetService<Audio.AtcVoice>()?.Dispose();
                 Locator.Current.GetService<CpdlcSync>()?.Dispose();
                 Locator.Current.GetService<JetwaySync>()?.Dispose();
+                // Takes the Hoppie redirect out of the hosts file before the app goes.
+                Locator.Current.GetService<Hoppie.HoppieCaptureAutomation>()?.Dispose();
+                Locator.Current.GetService<Hoppie.HoppieProxyService>()?.Dispose();
 
                 var net = Locator.Current.GetService<INetwork>();
                 net?.Disconnect();
